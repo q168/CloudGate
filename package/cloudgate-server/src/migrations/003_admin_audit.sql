@@ -1,4 +1,5 @@
 -- CloudGate migration 003: administrator roles and append-only security audit.
+ALTER TABLE accounts ADD COLUMN force_password_change INTEGER NOT NULL DEFAULT 0 CHECK (force_password_change IN (0, 1));
 CREATE TABLE IF NOT EXISTS account_roles (
     account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
     role       TEXT NOT NULL CHECK (role IN ('admin', 'superadmin')),
