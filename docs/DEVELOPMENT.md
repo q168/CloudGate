@@ -29,8 +29,10 @@
 - [x] Integrate SQLite driver and transactional versioned migration runner.
 - [x] Implement transactional registration/login persistence, session expiry/revocation, and account disable/delete in the store layer.
 - [x] Persist independent consent grants, versions, and revocations.
-- [ ] Add login/registration throttling and account HTTP endpoints.
-- [ ] Add HTTP/session middleware; keep credentials inaccessible until HTTPS ingress is verified.
+- [x] Add administrator account listing, password reset, audited superadmin password reveal, and audit-list store operations.
+- [x] Add bearer-session login/logout and server-side administrator authorization for admin endpoints.
+- [ ] Add registration HTTP endpoint, login throttling, and abuse controls.
+- [ ] Add HTTPS ingress; keep credentials inaccessible until trusted HTTPS termination is verified.
 - [ ] Test concurrent registration and session invalidation.
 
 ### M3 — Browser cloud drive
@@ -47,7 +49,8 @@
 ### M5 — LuCI administration
 - [ ] Service status, storage health, user management, quota settings.
 - [ ] Wi-Fi policy, consent versioning, and audit log.
-- [ ] Restrict all management routes to administrators.
+- [x] Restrict current admin API routes to authenticated administrators; password reveal is superadmin-only.
+- [ ] Build the LuCI views and ACLs.
 
 ### M6 — Release
 - [ ] Reproducible IPK build for RAX3000M.
