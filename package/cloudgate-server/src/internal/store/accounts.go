@@ -32,13 +32,13 @@ type ConsentGrant struct {
 }
 
 type Account struct {
- ID string
- Phone string
- Status string
- QuotaBytes int64
- UsedBytes int64
- CreatedAt time.Time
- ForcePasswordChange bool
+ ID string `json:"id"`
+ Phone string `json:"phone"`
+ Status string `json:"status"`
+ QuotaBytes int64 `json:"quota_bytes"`
+ UsedBytes int64 `json:"used_bytes"`
+ CreatedAt time.Time `json:"created_at"`
+ ForcePasswordChange bool `json:"force_password_change"`
 }
 
 type Session struct {
