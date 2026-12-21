@@ -1,0 +1,58 @@
+package store
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/q168/CloudGate/cloudgate-server/internal/account"
+)
+
+func TestAdminPasswordResetRevokesSessionsAndAuditsWithoutSecret(t *testing.T) {
+	ctx:=context.Background()
+	db,err:=OpenSQLite(ctx,filepath.Join(t.TempDir(),"cloudgate.db"))
+	if err!=nil { t.Fatal(err) }
+	defer db.Close()
+	if err:=Migrate(ctx,db,os.DirFS("../../migrations"));err!=nil { t.Fatal(err) }
+	accounts,err:=NewAccountStore(db,24*time.Hour)
+	if err!=nil { t.Fatal(err) }
+	grants:=[]ConsentGrant{{Kind:account.ConsentWiFi,Version:"1"},{Kind:account.ConsentStorage,Version:"1"},{Kind:account.ConsentPrivacy,Version:"1"}}
+	admin,err:=accounts.Register(ctx,"13800138001","admin-initial-password",grants)
+	if err!=nil { t.Fatal(err) }
+	user,err:=accounts.Register(ctx,"13800138002","user-initial-password",grants)
+	if err!=nil { t.Fatal(err) }
+	if _,err:=db.ExecContext(ctx,"INSERT INTO account_roles(account_id,role,granted_at) VALUES(?,?,?)",admin.ID,"superadmin",time.Now().Unix());err!=nil { t.Fatal(err) }
+	session,err:=accounts.Login(ctx,"13800138002","user-initial-password")
+	if err!=nil { t.Fatal(err) }
+	if err:=accounts.SetAccountPassword(ctx,admin.ID,user.ID,"new-user-password-123",true);err!=nil { t.Fatal(err) }
+	if _,err:=accounts.AuthenticateSession(ctx,session.Token);err==nil { t.Fatal("expected existing user session to be revoked") }
+	if _,err:=accounts.Login(ctx,"13800138002","user-initial-password");err==nil { t.Fatal("old password must no longer work") }
+	if _,err:=accounts.Login(ctx,"13800138002","new-user-password-123");err!=nil { t.Fatalf("new password should work: %v",err) }
+	list,err:=accounts.ListAccounts(ctx,20,0)
+	if err!=nil { t.Fatal(err) }
+	var found bool
+	for _,item:=range list { if item.ID==user.ID { found=true; if !item.ForcePasswordChange { t.Fatal("force password change flag was not set") } } }
+	if !found { t.Fatal("target account missing from admin listing") }
+	audit,err:=accounts.ListAudit(ctx,20,0)
+	if err!=nil { t.Fatal(err) }
+	if len(audit)!=1 || audit[0].Action!="account.password_reset" { t.Fatalf("unexpected audit events: %+v",audit) }
+	if string(audit[0].Details)=="" || containsSecret(string(audit[0].Details),"new-user-password-123") { t.Fatal("audit must not contain password material") }
+}
+
+func TestGrantRoleRequiresSuperadmin(t *testing.T) {
+	ctx:=context.Background()
+	db,err:=OpenSQLite(ctx,filepath.Join(t.TempDir(),"cloudgate.db"))
+	if err!=nil { t.Fatal(err) }
+	defer db.Close()
+	if err:=Migrate(ctx,db,os.DirFS("../../migrations"));err!=nil { t.Fatal(err) }
+	accounts,err:=NewAccountStore(db,24*time.Hour)
+	if err!=nil { t.Fatal(err) }
+	grants:=[]ConsentGrant{{Kind:account.ConsentWiFi,Version:"1"},{Kind:account.ConsentStorage,Version:"1"},{Kind:account.ConsentPrivacy,Version:"1"}}
+	actor,err:=accounts.Register(ctx,"13800138003","ordinary-user-password",grants)
+	if err!=nil { t.Fatal(err) }
+	target,err:=accounts.Register(ctx,"13800138004","another-user-password",grants)
+	if err!=nil { t.Fatal(err) }
+	if err:=accounts.GrantRole(ctx,actor.ID,target.ID,"admin");err==nil { t.Fatal("ordinary account must not grant roles") }
+}
