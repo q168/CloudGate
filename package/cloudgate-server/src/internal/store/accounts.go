@@ -52,6 +52,7 @@ type AccountStore struct {
  db *sql.DB
  sessionTTL time.Duration
  dummyHash string
+ passwordVault *account.PasswordVault
  now func() time.Time
 }
 
@@ -100,6 +101,11 @@ func (s *AccountStore) Register(ctx context.Context, phone, password string, gra
  if err != nil {
   return Account{}, err
  }
+ var passwordCiphertext []byte
+ if s.passwordVault != nil {
+  passwordCiphertext, err = s.passwordVault.Encrypt(password)
+  if err != nil { return Account{}, fmt.Errorf("encrypt account password copy: %w", err) }
+ }
  now := s.now().UTC()
  tx, err := s.db.BeginTx(ctx, nil)
  if err != nil {
@@ -107,8 +113,8 @@ func (s *AccountStore) Register(ctx context.Context, phone, password string, gra
  }
  defer tx.Rollback()
  _, err = tx.ExecContext(ctx,
-  "INSERT INTO accounts (id, phone, password_hash, status, quota_bytes, used_bytes, created_at, updated_at) VALUES (?, ?, ?, 'active', 0, 0, ?, ?)",
-  id, phone, passwordHash, now.Unix(), now.Unix())
+  "INSERT INTO accounts (id, phone, password_hash, password_ciphertext, status, quota_bytes, used_bytes, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', 0, 0, ?, ?)",
+  id, phone, passwordHash, passwordCiphertext, now.Unix(), now.Unix())
  if err != nil {
   if strings.Contains(strings.ToLower(err.Error()), "unique") {
    return Account{}, ErrPhoneRegistered
