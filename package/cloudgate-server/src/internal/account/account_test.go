@@ -2,6 +2,7 @@ package account
 
 import (
 	"encoding/base64"
+	"strings"
 	"testing"
 )
 
@@ -21,12 +22,14 @@ func TestValidatePhone(t *testing.T) {
 }
 
 func TestValidatePassword(t *testing.T) {
-	for _, value := range []string{"correct horse battery staple", "长密码测试用例abc123"} {
+	valid := []string{"123456789012", strings.Repeat("a", MaxPasswordBytes), "长密码测试用例abc123"}
+	for _, value := range valid {
 		if err := ValidatePassword(value); err != nil {
 			t.Errorf("ValidatePassword(%q): %v", value, err)
 		}
 	}
-	for _, value := range []string{"short", "12345678901", string(make([]byte, 12)), string(make([]byte, 129))} {
+	invalid := []string{"short", "12345678901", strings.Repeat("a", MaxPasswordBytes+1), string(make([]byte, MinPasswordBytes))}
+	for _, value := range invalid {
 		if err := ValidatePassword(value); err == nil {
 			t.Errorf("ValidatePassword(%q) unexpectedly succeeded", value)
 		}
