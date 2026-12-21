@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/q168/CloudGate/cloudgate-server/internal/account"
 	"github.com/q168/CloudGate/cloudgate-server/internal/httpapi"
 	"github.com/q168/CloudGate/cloudgate-server/internal/store"
 )
@@ -50,6 +51,11 @@ func main() {
 		if migrateErr := store.Migrate(context.Background(), db, migrationFS); migrateErr != nil { log.Fatalf("migrate CloudGate database: %v", migrateErr) }
 		accountStore, storeErr := store.NewAccountStore(db, 24*time.Hour)
 		if storeErr != nil { log.Fatalf("initialize account store: %v", storeErr) }
+		vaultKey, keyErr := account.LoadOrCreatePasswordVaultKey("/etc/cloudgate/password.key")
+		if keyErr != nil { log.Fatalf("initialize password vault key: %v", keyErr) }
+		passwordVault, vaultErr := account.NewPasswordVault(vaultKey)
+		if vaultErr != nil { log.Fatalf("initialize password vault: %v", vaultErr) }
+		accountStore.SetPasswordVault(passwordVault)
 		if *bootstrapPhone != "" {
 			randomPassword := make([]byte, 24)
 			if _, err := rand.Read(randomPassword); err != nil { log.Fatalf("generate bootstrap password: %v", err) }
