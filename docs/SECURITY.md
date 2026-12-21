@@ -22,3 +22,5 @@ A browser portal cannot obtain blanket access to a phone's photo library from a 
 ## Local password vault
 
 The login verifier remains Argon2id. A separate AES-256-GCM ciphertext is maintained only to support the explicitly requested local superadmin password-view function. The key is generated on first startup and stored at `/etc/cloudgate/password.key`; it is deliberately outside the user-data mount. Back up this key separately and protect it as a root-only secret. Losing the key does not prevent Argon2id login, but makes existing password copies unrecoverable. A full compromise of the router can expose both the database and key.
+
+- Account closure is a request-and-review workflow. A user request only creates a pending marker; it never deletes the account or files. Only an administrator may approve or reject. Approval disables login and revokes sessions but retains all account and user data; rejection leaves the account active. Both decisions are audited.

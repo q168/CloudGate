@@ -16,6 +16,7 @@ func (api AuthAPI) Handler() http.Handler {
 	mux.HandleFunc("POST /auth/login",api.login)
 	mux.HandleFunc("POST /auth/logout",api.logout)
 	mux.HandleFunc("POST /auth/password",api.changePassword)
+	mux.HandleFunc("POST /auth/closure-request",api.requestClosure)
 	return mux
 }
 
@@ -56,6 +57,20 @@ func (api AuthAPI) changePassword(w http.ResponseWriter,r *http.Request) {
 	writeJSON(w,http.StatusOK,map[string]bool{"ok":true})
 }
 
+func (api AuthAPI) requestClosure(w http.ResponseWriter,r *http.Request) {
+	if api.Accounts==nil { http.Error(w,"service unavailable",http.StatusServiceUnavailable); return }
+	header:=r.Header.Get("Authorization")
+	if len(header)<8 || header[:7]!="Bearer " { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+	token:=header[7:]
+	actor,err:=api.Accounts.AuthenticateSession(r.Context(),token)
+	if err!=nil { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+	if err:=api.Accounts.RequestAccountClosure(r.Context(),actor.ID);err!=nil {
+		if errors.Is(err,store.ErrClosurePending) { http.Error(w,"closure request already pending",http.StatusConflict); return }
+		if errors.Is(err,store.ErrAccountNotFound) { http.Error(w,"account not found",http.StatusNotFound); return }
+		http.Error(w,"request unavailable",http.StatusInternalServerError); return
+	}
+	writeJSON(w,http.StatusAccepted,map[string]string{"status":"pending","message":"注销申请已提交，等待管理员审核；账号和数据暂不删除。"})
+}
 func (api AuthAPI) logout(w http.ResponseWriter,r *http.Request) {
 	if api.Accounts==nil { http.Error(w,"service unavailable",http.StatusServiceUnavailable); return }
 	header:=r.Header.Get("Authorization")

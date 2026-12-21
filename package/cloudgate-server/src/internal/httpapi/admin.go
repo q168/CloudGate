@@ -21,6 +21,9 @@ func (api AdminAPI) Handler() http.Handler {
 	mux.Handle("POST /admin/accounts/{id}/password",api.requireAdmin(http.HandlerFunc(api.setPassword)))
 	mux.Handle("GET /admin/accounts/{id}/password",api.requireAdmin(http.HandlerFunc(api.revealPassword)))
 	mux.Handle("GET /admin/audit",api.requireAdmin(http.HandlerFunc(api.listAudit)))
+	mux.Handle("GET /admin/closures",api.requireAdmin(http.HandlerFunc(api.listClosures)))
+	mux.Handle("POST /admin/closures/{id}/approve",api.requireAdmin(http.HandlerFunc(api.approveClosure)))
+	mux.Handle("POST /admin/closures/{id}/reject",api.requireAdmin(http.HandlerFunc(api.rejectClosure)))
 	return mux
 }
 
@@ -98,6 +101,22 @@ func (api AdminAPI) listAudit(w http.ResponseWriter,r *http.Request) {
 	items,err:=api.Accounts.ListAudit(r.Context(),limit,offset)
 	if err!=nil { http.Error(w,"internal error",http.StatusInternalServerError); return }
 	writeJSON(w,http.StatusOK,map[string]any{"events":items})
+}
+
+func (api AdminAPI) listClosures(w http.ResponseWriter,r *http.Request) {
+	items,err:=api.Accounts.ListClosureRequests(r.Context(),200,0)
+	if err!=nil { http.Error(w,"internal error",http.StatusInternalServerError); return }
+	writeJSON(w,http.StatusOK,map[string]any{"requests":items})
+}
+func (api AdminAPI) approveClosure(w http.ResponseWriter,r *http.Request) { api.reviewClosure(w,r,true) }
+func (api AdminAPI) rejectClosure(w http.ResponseWriter,r *http.Request) { api.reviewClosure(w,r,false) }
+func (api AdminAPI) reviewClosure(w http.ResponseWriter,r *http.Request,approve bool) {
+	actor,_:=r.Context().Value(actorContextKey{}).(string)
+	if err:=api.Accounts.ReviewAccountClosure(r.Context(),actor,r.PathValue("id"),approve);err!=nil {
+		if errors.Is(err,store.ErrAccountNotFound) { http.Error(w,"request not found",http.StatusNotFound); return }
+		http.Error(w,"review unavailable",http.StatusConflict); return
+	}
+	writeJSON(w,http.StatusOK,map[string]bool{"ok":true})
 }
 
 func writeJSON(w http.ResponseWriter,status int,value any) {

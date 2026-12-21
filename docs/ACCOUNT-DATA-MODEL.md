@@ -50,3 +50,13 @@ account registration/login/session/account-status store operations are present.
 Account HTTP endpoints, request throttling, session middleware, consent
 revocation endpoints, and administrator authorization are not implemented yet. The server must remain loopback-only until HTTPS ingress and
 guest-network isolation are complete.
+
+
+## Account closure
+
+A user closure request creates a pending row in `account_closure_requests`; it
+does not change account status, revoke sessions, or delete any content.
+Only an active administrator can approve or reject it. Approval changes the
+account status to `disabled` and revokes its sessions while retaining the
+account, files, consent history, and audit records. Rejection leaves the
+account active. No physical deletion is performed by this workflow.

@@ -14,3 +14,5 @@ Implemented in the current development branch:
 The listener defaults to `127.0.0.1:9080`. The current service has no registration endpoint, rate limiting, HTTPS ingress, file API, openNDS FAS adapter, or LuCI screens. Do not expose it to guest networks or use credential endpoints without a trusted HTTPS layer.
 
 The Go tests have been authored but have not yet been run in the current environment because dependency downloads were unavailable. No target IPK or RAX3000M hardware validation is claimed.
+
+- Account closure is approval-gated: user requests are marked pending only; administrator approval disables the account and revokes sessions without deleting the account or user data. Rejections are recorded and leave the account active.
