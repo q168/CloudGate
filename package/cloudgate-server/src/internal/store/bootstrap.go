@@ -15,6 +15,11 @@ func (s *AccountStore) BootstrapSuperadmin(ctx context.Context, phone, password 
 	if err:=account.ValidatePhone(phone);err!=nil { return Account{},err }
 	hash,err:=account.HashPassword(password)
 	if err!=nil { return Account{},err }
+	var ciphertext []byte
+	if s.passwordVault!=nil {
+		ciphertext,err=s.passwordVault.Encrypt(password)
+		if err!=nil { return Account{},fmt.Errorf("encrypt bootstrap password: %w",err) }
+	}
 	id,err:=account.NewUserID()
 	if err!=nil { return Account{},err }
 	now:=s.now().UTC()
@@ -26,7 +31,7 @@ func (s *AccountStore) BootstrapSuperadmin(ctx context.Context, phone, password 
 		return Account{},fmt.Errorf("check existing superadmin: %w",err)
 	}
 	if exists!=0 { return Account{},errors.New("superadmin is already bootstrapped") }
-	if _,err:=tx.ExecContext(ctx,"INSERT INTO accounts(id,phone,password_hash,status,quota_bytes,used_bytes,created_at,updated_at,force_password_change) VALUES(?,?,?,'active',0,0,?,?,1)",id,phone,hash,now.Unix(),now.Unix());err!=nil {
+	if _,err:=tx.ExecContext(ctx,"INSERT INTO accounts(id,phone,password_hash,password_ciphertext,status,quota_bytes,used_bytes,created_at,updated_at,force_password_change) VALUES(?,?,?,?,'active',0,0,?,?,1)",id,phone,hash,ciphertext,now.Unix(),now.Unix());err!=nil {
 		if err==sql.ErrNoRows { return Account{},ErrPhoneRegistered }
 		return Account{},fmt.Errorf("create bootstrap account: %w",err)
 	}
