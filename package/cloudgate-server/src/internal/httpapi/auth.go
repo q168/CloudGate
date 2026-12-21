@@ -37,11 +37,30 @@ func rateLimited(w http.ResponseWriter){w.Header().Set("Retry-After","60");http.
 func (api AuthAPI) register(w http.ResponseWriter,r *http.Request){
  if api.Accounts==nil{http.Error(w,"service unavailable",http.StatusServiceUnavailable);return}
  if !api.limiter().allow("register:ip:"+clientIP(r),5,time.Hour,time.Now()){rateLimited(w);return}
- var req struct{Phone string `json:"phone"`;Password string `json:"password"`;Consents []struct{Kind string `json:"kind"`;Version string `json:"version"`} `json:"consents"`}
+ var req struct{
+  Phone string `json:"phone"`
+  Password string `json:"password"`
+  Consents struct{
+   WiFi bool `json:"wifi_terms"`
+   Storage bool `json:"storage_terms"`
+   Privacy bool `json:"privacy_notice"`
+  } `json:"consents"`
+ }
  if !decodeJSON(w,r,&req,8192){return}
- grants:=make([]store.ConsentGrant,0,len(req.Consents));for _,c:=range req.Consents{grants=append(grants,store.ConsentGrant{Kind:account.ConsentKind(c.Kind),Version:c.Version})}
+ if !req.Consents.WiFi || !req.Consents.Storage || !req.Consents.Privacy {
+  http.Error(w,"all three independent consents are required",http.StatusBadRequest);return
+ }
+ // The server, not the browser, chooses the active consent document versions.
+ grants:=[]store.ConsentGrant{
+  {Kind:account.ConsentWiFi,Version:"1"},
+  {Kind:account.ConsentStorage,Version:"1"},
+  {Kind:account.ConsentPrivacy,Version:"1"},
+ }
  created,err:=api.Accounts.Register(r.Context(),req.Phone,req.Password,grants)
- if err!=nil{if errors.Is(err,store.ErrPhoneRegistered){http.Error(w,"phone already registered",http.StatusConflict);return};http.Error(w,"invalid registration details or consent",http.StatusBadRequest);return}
+ if err!=nil{
+  if errors.Is(err,store.ErrPhoneRegistered){http.Error(w,"phone already registered",http.StatusConflict);return}
+  http.Error(w,"invalid registration details",http.StatusBadRequest);return
+ }
  writeJSON(w,http.StatusCreated,map[string]any{"id":created.ID,"phone":created.Phone,"status":created.Status})
 }
 func (api AuthAPI) login(w http.ResponseWriter,r *http.Request){
