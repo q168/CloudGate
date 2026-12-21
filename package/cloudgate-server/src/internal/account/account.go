@@ -6,6 +6,7 @@ package account
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -97,3 +98,20 @@ func ValidateConsents(kinds []ConsentKind) error {
 
 // Phone numbers are accepted only in the documented canonical 11-digit form;
 // no trimming or normalization is performed.
+
+
+// NewUserID creates an RFC 4122 version 4 UUID suitable for an opaque
+// account identifier and storage-directory name.
+func NewUserID() (string, error) {
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return "", fmt.Errorf("generate account UUID: %w", err)
+	}
+	id[6] = (id[6] & 0x0f) | 0x40
+	id[8] = (id[8] & 0x3f) | 0x80
+	encoded := make([]byte, 32)
+	hex.Encode(encoded, id[:])
+	return string(encoded[0:8]) + "-" + string(encoded[8:12]) + "-" +
+		string(encoded[12:16]) + "-" + string(encoded[16:20]) + "-" +
+		string(encoded[20:32]), nil
+}
