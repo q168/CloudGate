@@ -16,17 +16,17 @@ var ErrSuperadminRequired = errors.New("superadmin privileges required")
 
 type AdminAccount struct {
 	Account
-	Role string
-	ForcePasswordChange bool
+	Role string `json:"role"`
+	ForcePasswordChange bool `json:"force_password_change"`
 }
 
 type AuditEvent struct {
-	ID string
-	ActorID string
-	SubjectID string
-	Action string
-	Details json.RawMessage
-	CreatedAt time.Time
+	ID string `json:"id"`
+	ActorID string `json:"actor_id"`
+	SubjectID string `json:"subject_id"`
+	Action string `json:"action"`
+	Details json.RawMessage `json:"details"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 func (s *AccountStore) Role(ctx context.Context, accountID string) (string, error) {
