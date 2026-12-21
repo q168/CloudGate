@@ -12,6 +12,10 @@
   timestamps. Revocation is recorded explicitly.
 - `schema_migrations`: applied migration versions.
 
+A partial unique index permits only one active grant per account and consent
+kind. Revoked records remain in the table for audit history; re-consent creates
+a new versioned record rather than overwriting the prior grant.
+
 ## Password hashing
 
 The server pins `golang.org/x/crypto v0.41.0` (BSD-3-Clause), whose module
