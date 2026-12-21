@@ -217,11 +217,18 @@ func (s *AccountStore) GrantConsent(ctx context.Context, accountID string, kind 
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx,
-		"INSERT INTO consent_records (id, account_id, consent_kind, document_version, granted_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)",
-		id, accountID, string(kind), version, s.now().UTC().Unix())
+	result, err := s.db.ExecContext(ctx,
+		"INSERT INTO consent_records (id, account_id, consent_kind, document_version, granted_at, revoked_at) SELECT ?, id, ?, ?, ?, NULL FROM accounts WHERE id = ? AND status = 'active'",
+		id, string(kind), version, s.now().UTC().Unix(), accountID)
 	if err != nil {
 		return fmt.Errorf("record consent grant: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrAccountNotFound
 	}
 	return nil
 }
