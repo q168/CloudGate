@@ -34,8 +34,8 @@ func main() {
 		_, _ = w.Write([]byte("ok\n"))
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
-		info, statErr := os.Stat(*dataDir)
-		if statErr != nil || !info.IsDir() {
+		if mountErr := verifyPersistentMount(*dataDir, "/proc/self/mountinfo"); mountErr != nil {
+			log.Printf("persistent storage not ready: %v", mountErr)
 			http.Error(w, "persistent storage is not ready", http.StatusServiceUnavailable)
 			return
 		}
