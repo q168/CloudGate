@@ -28,6 +28,7 @@
 - [x] Integrate reviewed Argon2id hashing and verification.
 - [x] Integrate SQLite driver and transactional versioned migration runner.
 - [x] Implement transactional registration/login persistence, session expiry/revocation, and account disable/delete in the store layer.
+- [x] Persist independent consent grants, versions, and revocations.
 - [ ] Add login/registration throttling and account HTTP endpoints.
 - [ ] Add HTTP/session middleware; keep credentials inaccessible until HTTPS ingress is verified.
 - [ ] Test concurrent registration and session invalidation.
