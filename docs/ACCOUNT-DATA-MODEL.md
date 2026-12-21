@@ -21,7 +21,7 @@ derived key. The encoded parameters are bounded before verification to avoid
 database corruption turning into an unbounded memory/CPU request. The profile
 must be benchmarked on the target router before production enablement.\n\nSQLite is provided by `github.com/mattn/go-sqlite3 v1.14.24` (MIT), using its
 bundled SQLite amalgamation and CGO. The database file is created with mode
-0600 below an existing, non-symlink, non-group/world-writable parent directory.
+0600 below an existing private (0700 or stricter), non-symlink parent directory.
 The opener deliberately does not create missing parent directories; startup
 must validate the persistent mount before calling it.
 
