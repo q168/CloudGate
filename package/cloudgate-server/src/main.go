@@ -40,9 +40,11 @@ func main() {
 
 	// Keep diagnostics available when the data disk is absent, but never
 	// initialize account storage on the router overlay.
-	var adminRoutes http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	var unavailable http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "persistent storage is not ready", http.StatusServiceUnavailable)
 	})
+	var adminRoutes http.Handler = unavailable
+	var authRoutes http.Handler = unavailable
 	if mountErr := verifyPersistentMount(*dataDir, "/proc/self/mountinfo"); mountErr == nil {
 		db, dbErr := store.OpenSQLite(context.Background(), filepath.Join(*dataDir, "cloudgate.db"))
 		if dbErr != nil { log.Fatalf("open CloudGate database: %v", dbErr) }
@@ -66,11 +68,13 @@ func main() {
 			return
 		}
 		adminRoutes = (httpapi.AdminAPI{Accounts: accountStore}).Handler()
+		authRoutes = (httpapi.AuthAPI{Accounts: accountStore}).Handler()
 		defer db.Close()
 	} else {
 		log.Printf("administrator API disabled until persistent storage is mounted: %v", mountErr)
 	}
 	mux.Handle("/admin/", adminRoutes)
+	mux.Handle("/auth/", authRoutes)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
