@@ -10,26 +10,25 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 	"unicode/utf8"
 )
 
 var (
-	phonePattern = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
-	ErrInvalidPhone = errors.New("invalid mainland China mobile number")
+	phonePattern       = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
+	ErrInvalidPhone    = errors.New("invalid mainland China mobile number")
 	ErrInvalidPassword = errors.New("password must be 12-128 UTF-8 bytes")
 )
 
 const (
-	MinPasswordBytes = 12
-	MaxPasswordBytes = 128
+	MinPasswordBytes  = 12
+	MaxPasswordBytes  = 128
 	SessionTokenBytes = 32
 )
 
 type ConsentKind string
 
 const (
-	ConsentWiFi ConsentKind = "wifi_terms"
+	ConsentWiFi    ConsentKind = "wifi_terms"
 	ConsentStorage ConsentKind = "storage_terms"
 	ConsentPrivacy ConsentKind = "privacy_notice"
 )
@@ -78,7 +77,7 @@ func SessionTokenHash(token string) [sha256.Size]byte {
 	return sha256.Sum256([]byte(token))
 }
 
-// ValidateConsent requires all three independent agreement types. Callers
+// ValidateConsents requires all three independent agreement types. Callers
 // must additionally persist each agreement's exact version and grant time.
 func ValidateConsents(kinds []ConsentKind) error {
 	seen := make(map[ConsentKind]bool, len(kinds))
@@ -96,6 +95,5 @@ func ValidateConsents(kinds []ConsentKind) error {
 	return nil
 }
 
-// NormalizePhone is intentionally not provided: identifiers are accepted
-// only in the documented canonical 11-digit format.
-var _ = strings.TrimSpace
+// Phone numbers are accepted only in the documented canonical 11-digit form;
+// no trimming or normalization is performed.
