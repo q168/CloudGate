@@ -68,7 +68,7 @@ func main() {
 			return
 		}
 		adminRoutes = (httpapi.AdminAPI{Accounts: accountStore}).Handler()
-		authRoutes = (httpapi.AuthAPI{Accounts: accountStore}).Handler()
+		authRoutes = (httpapi.AuthAPI{Accounts: accountStore, Limiter: httpapi.NewRateLimiter(4096)}).Handler()
 		defer db.Close()
 	} else {
 		log.Printf("administrator API disabled until persistent storage is mounted: %v", mountErr)
