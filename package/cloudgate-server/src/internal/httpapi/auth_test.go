@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -42,4 +43,29 @@ func TestRegisterRejectsMissingConsent(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest { t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String()) }
+}
+
+func TestLoginRateLimitByPhone(t *testing.T) {
+	handler := newRegistrationHandler(t)
+	register := `{"phone":"13800138031","password":"correct-horse-battery","consents":{"wifi_terms":true,"storage_terms":true,"privacy_notice":true}}`
+	req := httptest.NewRequest(http.MethodPost, "/auth/register", strings.NewReader(register))
+	req.RemoteAddr = "192.0.2.30:1234"
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated { t.Fatalf("registration status=%d", rec.Code) }
+
+	for i := 0; i < 8; i++ {
+		body := `{"phone":"13800138031","password":"incorrect-password"}`
+		req = httptest.NewRequest(http.MethodPost, "/auth/login", strings.NewReader(body))
+		req.RemoteAddr = fmt.Sprintf("192.0.2.%d:1234", 40+i)
+		rec = httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized { t.Fatalf("attempt %d status=%d", i+1, rec.Code) }
+	}
+	body := `{"phone":"13800138031","password":"incorrect-password"}`
+	req = httptest.NewRequest(http.MethodPost, "/auth/login", strings.NewReader(body))
+	req.RemoteAddr = "192.0.2.99:1234"
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests { t.Fatalf("ninth attempt status=%d, want 429", rec.Code) }
 }
