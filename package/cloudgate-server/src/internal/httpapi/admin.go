@@ -19,6 +19,7 @@ func (api AdminAPI) Handler() http.Handler {
 	mux:=http.NewServeMux()
 	mux.Handle("GET /admin/accounts",api.requireAdmin(http.HandlerFunc(api.listAccounts)))
 	mux.Handle("POST /admin/accounts/{id}/password",api.requireAdmin(http.HandlerFunc(api.setPassword)))
+	mux.Handle("GET /admin/accounts/{id}/password",api.requireAdmin(http.HandlerFunc(api.revealPassword)))
 	mux.Handle("GET /admin/audit",api.requireAdmin(http.HandlerFunc(api.listAudit)))
 	return mux
 }
@@ -74,6 +75,18 @@ func (api AdminAPI) setPassword(w http.ResponseWriter,r *http.Request) {
 		return
 	}
 	writeJSON(w,http.StatusOK,map[string]bool{"ok":true})
+}
+
+func (api AdminAPI) revealPassword(w http.ResponseWriter,r *http.Request) {
+	actor,_:=r.Context().Value(actorContextKey{}).(string)
+	password,err:=api.Accounts.RevealAccountPassword(r.Context(),actor,r.PathValue("id"))
+	if err!=nil {
+		if errors.Is(err,store.ErrAccountNotFound) { http.Error(w,"account not found",http.StatusNotFound); return }
+		if errors.Is(err,store.ErrSuperadminRequired) { http.Error(w,"superadmin required",http.StatusForbidden); return }
+		http.Error(w,"password unavailable",http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w,http.StatusOK,map[string]string{"password":password})
 }
 
 func (api AdminAPI) listAudit(w http.ResponseWriter,r *http.Request) {
