@@ -40,8 +40,9 @@ must validate the persistent mount before calling it.
 ## Implementation status
 
 Phone validation, password policy, Argon2id hash/verify, random session tokens,
-opaque UUID generation, consent validation, the initial SQLite schema and a
-transactional migration runner, and SQLite driver/open helper are present.
-Account registration/login, session persistence and HTTP middleware are not
-implemented yet. The server must remain loopback-only until HTTPS ingress and
+opaque UUID generation, consent validation, the initial SQLite schema,
+transactional migration runner, SQLite driver/open helper, and transactional
+account registration/login/session/account-status store operations are present.
+Account HTTP endpoints, request throttling, session middleware, consent
+revocation endpoints, and administrator authorization are not implemented yet. The server must remain loopback-only until HTTPS ingress and
 guest-network isolation are complete.
