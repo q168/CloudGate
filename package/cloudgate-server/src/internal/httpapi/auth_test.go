@@ -69,3 +69,11 @@ func TestLoginRateLimitByPhone(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusTooManyRequests { t.Fatalf("ninth attempt status=%d, want 429", rec.Code) }
 }
+func TestKDFSemaphoreRejectsExcessWork(t *testing.T) {
+	api := AuthAPI{KDFSlots: make(chan struct{}, 1)}
+	api.KDFSlots <- struct{}{}
+	rec := httptest.NewRecorder()
+	if api.acquireKDF(rec) { t.Fatal("expected full KDF semaphore to reject request") }
+	if rec.Code != http.StatusServiceUnavailable { t.Fatalf("status = %d, want 503", rec.Code) }
+	if rec.Header().Get("Retry-After") != "1" { t.Fatal("expected short Retry-After hint") }
+}
