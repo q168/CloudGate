@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"fmt"
 	"flag"
 	"errors"
 	"log"
@@ -20,6 +23,7 @@ import (
 func main() {
 	listen := flag.String("listen", "127.0.0.1:9080", "diagnostic listen address (loopback only)")
 	dataDir := flag.String("data-dir", "/mnt/cloudgate", "CloudGate persistent data directory")
+	bootstrapPhone := flag.String("bootstrap-admin-phone", "", "create the first superadmin once, then exit")
 	flag.Parse()
 
 	host, _, err := net.SplitHostPort(*listen)
@@ -46,6 +50,15 @@ func main() {
 		if migrateErr := store.Migrate(context.Background(), db, migrationFS); migrateErr != nil { log.Fatalf("migrate CloudGate database: %v", migrateErr) }
 		accountStore, storeErr := store.NewAccountStore(db, 24*time.Hour)
 		if storeErr != nil { log.Fatalf("initialize account store: %v", storeErr) }
+		if *bootstrapPhone != "" {
+			randomPassword := make([]byte, 24)
+			if _, err := rand.Read(randomPassword); err != nil { log.Fatalf("generate bootstrap password: %v", err) }
+			bootstrapPassword := base64.RawURLEncoding.EncodeToString(randomPassword)
+			created, err := accountStore.BootstrapSuperadmin(context.Background(), *bootstrapPhone, bootstrapPassword)
+			if err != nil { log.Fatalf("bootstrap superadmin: %v", err) }
+			fmt.Printf("CloudGate superadmin created for %s (id %s)\\nTemporary password (shown once): %s\\nChange it immediately after first login.\\n", created.Phone, created.ID, bootstrapPassword)
+			return
+		}
 		adminRoutes = (httpapi.AdminAPI{Accounts: accountStore}).Handler()
 		defer db.Close()
 	} else {
