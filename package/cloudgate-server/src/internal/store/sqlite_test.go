@@ -41,3 +41,13 @@ func TestOpenSQLiteRejectsSymlink(t *testing.T) {
 		t.Fatal("symlink database path was accepted")
 	}
 }
+
+func TestOpenSQLiteRejectsPublicDatabaseDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenSQLite(context.Background(), filepath.Join(dir, "cloudgate.db")); err == nil {
+		t.Fatal("non-private database directory was accepted")
+	}
+}
