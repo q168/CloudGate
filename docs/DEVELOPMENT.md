@@ -1,0 +1,54 @@
+# Development plan
+
+## Repository workflow
+
+- `main`: stable, reviewed milestones only.
+- `develop`: integration branch for ongoing work.
+- Feature branches: short-lived branches created from `develop`.
+- Do not force-push, rewrite history, or modify protected firmware repositories.
+- Build against the exact OpenWrt 25.12.7 source/toolchain and RAX3000M device configuration. Do not assume package names or ABI compatibility from another release.
+
+## Milestones and acceptance criteria
+
+### M0 — Repository and build skeleton
+- [x] Initialize repository documentation.
+- [x] Create an isolated development branch.
+- [ ] Add OpenWrt package skeletons.
+- [ ] Cross-compile for the actual RAX3000M target.
+
+### M1 — Service foundation
+- [ ] Init script, UCI configuration, bounded logging, health/readiness checks.
+- [ ] Confirm persistent mount detection and fail-closed behavior.
+- [ ] Verify clean start/stop/restart and reboot persistence.
+
+### M2 — Accounts and consent
+- [ ] Mainland phone-format validation; no SMS integration.
+- [ ] Password registration/login with Argon2id.
+- [ ] SQLite schema and versioned migrations.
+- [ ] Session expiry, revocation, throttling, account disable/delete.
+- [ ] Separate versioned consent records.
+
+### M3 — Browser cloud drive
+- [ ] Per-user UUID directories and strict authorization.
+- [ ] Streaming multi-file upload with progress and server-side quotas.
+- [ ] List, download, rename, folder creation, delete, image preview, video streaming.
+- [ ] Concurrent upload, disk-full, read-only, unplug, and traversal tests.
+
+### M4 — openNDS integration
+- [ ] Verify installed openNDS version and FAS protocol on the target firmware.
+- [ ] Implement portal adapter and authorization/deauthorization.
+- [ ] Verify unauthenticated isolation and session expiry behavior.
+
+### M5 — LuCI administration
+- [ ] Service status, storage health, user management, quota settings.
+- [ ] Wi-Fi policy, consent versioning, and audit log.
+- [ ] Restrict all management routes to administrators.
+
+### M6 — Release
+- [ ] Reproducible IPK build for RAX3000M.
+- [ ] Upgrade/rollback and data migration tests.
+- [ ] Security review and documented installation/uninstallation.
+
+## Required hardware validation
+
+Before claiming compatibility, test on the actual RAX3000M image: CPU architecture, available RAM/flash, USB disk filesystem, mount path, openNDS version/configuration, firewall zones, HTTPS certificate strategy, and concurrent upload performance.
