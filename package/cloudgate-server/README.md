@@ -16,3 +16,8 @@ The listener defaults to `127.0.0.1:9080`. The current service has no registrati
 The Go tests have been authored but have not yet been run in the current environment because dependency downloads were unavailable. No target IPK or RAX3000M hardware validation is claimed.
 
 - Account closure is approval-gated: user requests are marked pending only; administrator approval disables the account and revokes sessions without deleting the account or user data. Rejections are recorded and leave the account active.
+
+
+## Registration API
+
+`POST /auth/register` accepts a mainland China mobile number, password, and three separate consent booleans (`wifi_terms`, `storage_terms`, `privacy_notice`). All three must be true. The server assigns the consent document version (`1`) and persists each grant independently; clients cannot submit or override the version. Registration does not verify phone ownership and does not send SMS. Login/registration throttling and trusted HTTPS ingress are not yet implemented, so keep this service loopback-only and do not expose credential endpoints through an untrusted network.
