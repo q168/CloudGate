@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -184,4 +185,36 @@ func (s *AccountStore) RevealAccountPassword(ctx context.Context, actorID, subje
 	if err:=insertAudit(ctx,tx,actorID,subjectID,"account.password_viewed",map[string]string{"method":"superadmin_reveal"},s.now().UTC().Unix());err!=nil { return "",err }
 	if err:=tx.Commit();err!=nil { return "",fmt.Errorf("commit password reveal audit: %w",err) }
 	return password,nil
+}
+
+func (s *AccountStore) ChangeOwnPassword(ctx context.Context, accountID, sessionToken, password string) error {
+	if err:=account.ValidatePassword(password);err!=nil { return err }
+	hash,err:=account.HashPassword(password)
+	if err!=nil { return err }
+	var ciphertext []byte
+	if s.passwordVault!=nil {
+		ciphertext,err=s.passwordVault.Encrypt(password)
+		if err!=nil { return fmt.Errorf("encrypt password copy: %w",err) }
+	}
+	raw,err:=base64.RawURLEncoding.DecodeString(sessionToken)
+	if err!=nil || len(raw)!=account.SessionTokenBytes { return ErrInvalidSession }
+	tokenHash:=account.SessionTokenHash(sessionToken)
+	tx,err:=s.db.BeginTx(ctx,nil)
+	if err!=nil { return fmt.Errorf("begin self password change: %w",err) }
+	defer tx.Rollback()
+	var exists int
+	if err:=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND account_id=? AND revoked_at IS NULL AND expires_at>?)",tokenHash[:],accountID,s.now().UTC().Unix()).Scan(&exists);err!=nil {
+		return fmt.Errorf("verify current session: %w",err)
+	}
+	if exists!=1 { return ErrInvalidSession }
+	now:=s.now().UTC().Unix()
+	if _,err:=tx.ExecContext(ctx,"UPDATE accounts SET password_hash=?,password_ciphertext=?,force_password_change=0,updated_at=? WHERE id=? AND status='active'",hash,ciphertext,now,accountID);err!=nil {
+		return fmt.Errorf("update own password: %w",err)
+	}
+	if _,err:=tx.ExecContext(ctx,"UPDATE sessions SET revoked_at=? WHERE account_id=? AND token_hash!=? AND revoked_at IS NULL",now,accountID,tokenHash[:]);err!=nil {
+		return fmt.Errorf("revoke other sessions: %w",err)
+	}
+	if err:=insertAudit(ctx,tx,accountID,accountID,"account.password_changed",map[string]string{"method":"self_service"},now);err!=nil { return err }
+	if err:=tx.Commit();err!=nil { return fmt.Errorf("commit self password change: %w",err) }
+	return nil
 }
