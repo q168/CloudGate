@@ -7,10 +7,14 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"path/filepath"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/q168/CloudGate/cloudgate-server/internal/httpapi"
+	"github.com/q168/CloudGate/cloudgate-server/internal/store"
 )
 
 func main() {
@@ -28,6 +32,26 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
+
+	// Keep diagnostics available when the data disk is absent, but never
+	// initialize account storage on the router overlay.
+	var adminRoutes http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "persistent storage is not ready", http.StatusServiceUnavailable)
+	})
+	if mountErr := verifyPersistentMount(*dataDir, "/proc/self/mountinfo"); mountErr == nil {
+		db, dbErr := store.OpenSQLite(context.Background(), filepath.Join(*dataDir, "cloudgate.db"))
+		if dbErr != nil { log.Fatalf("open CloudGate database: %v", dbErr) }
+		migrationFS, fsErr := embeddedMigrations()
+		if fsErr != nil { log.Fatalf("load CloudGate migrations: %v", fsErr) }
+		if migrateErr := store.Migrate(context.Background(), db, migrationFS); migrateErr != nil { log.Fatalf("migrate CloudGate database: %v", migrateErr) }
+		accountStore, storeErr := store.NewAccountStore(db, 24*time.Hour)
+		if storeErr != nil { log.Fatalf("initialize account store: %v", storeErr) }
+		adminRoutes = (httpapi.AdminAPI{Accounts: accountStore}).Handler()
+		defer db.Close()
+	} else {
+		log.Printf("administrator API disabled until persistent storage is mounted: %v", mountErr)
+	}
+	mux.Handle("/admin/", adminRoutes)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
