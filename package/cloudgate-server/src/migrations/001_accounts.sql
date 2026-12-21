@@ -34,17 +34,17 @@ CREATE INDEX IF NOT EXISTS idx_sessions_account ON sessions(account_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
 
 CREATE TABLE IF NOT EXISTS consent_records (
-    id              TEXT PRIMARY KEY,
-    account_id      TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-    consent_kind    TEXT NOT NULL
-                    CHECK (consent_kind IN ('wifi_terms', 'storage_terms', 'privacy_notice')),
+    id               TEXT PRIMARY KEY,
+    account_id       TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    consent_kind     TEXT NOT NULL
+                     CHECK (consent_kind IN ('wifi_terms', 'storage_terms', 'privacy_notice')),
     document_version TEXT NOT NULL,
-    granted_at      INTEGER NOT NULL,
-    revoked_at      INTEGER
+    granted_at       INTEGER NOT NULL,
+    revoked_at       INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_consents_account_kind
     ON consent_records(account_id, consent_kind, granted_at);
 
 INSERT OR IGNORE INTO schema_migrations(version, applied_at)
-VALUES (1, unixepoch());
+VALUES (1, CAST(strftime('%s', 'now') AS INTEGER));
