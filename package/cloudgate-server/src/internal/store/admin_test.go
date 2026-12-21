@@ -39,7 +39,7 @@ func TestAdminPasswordResetRevokesSessionsAndAuditsWithoutSecret(t *testing.T) {
 	audit,err:=accounts.ListAudit(ctx,20,0)
 	if err!=nil { t.Fatal(err) }
 	if len(audit)!=1 || audit[0].Action!="account.password_reset" { t.Fatalf("unexpected audit events: %+v",audit) }
-	if string(audit[0].Details)=="" || strings.Contains(string(audit[0].Details), []byte{110,101,119,45,117,115,101,114,45,112,97,115,115,119,111,114,100,45,49,50,51}[0:]) { t.Fatal("audit must not contain password material") }
+	if string(audit[0].Details)=="" || strings.Contains(string(audit[0].Details), "password") { t.Fatal("audit must not contain password material") }
 }
 
 func TestGrantRoleRequiresSuperadmin(t *testing.T) {
