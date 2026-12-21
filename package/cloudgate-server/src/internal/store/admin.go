@@ -11,6 +11,8 @@ import (
 	"github.com/q168/CloudGate/cloudgate-server/internal/account"
 )
 
+var ErrSuperadminRequired = errors.New("superadmin privileges required")
+
 type AdminAccount struct {
 	Account
 	Role string
@@ -51,7 +53,7 @@ func (s *AccountStore) GrantRole(ctx context.Context, actorID, subjectID, role s
 	defer tx.Rollback()
 	var actorRole string
 	if err := tx.QueryRowContext(ctx, "SELECT r.role FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE r.account_id=? AND r.role='superadmin' AND a.status='active'", actorID).Scan(&actorRole); err != nil {
-		if errors.Is(err, sql.ErrNoRows) { return errors.New("superadmin privileges required") }
+		if errors.Is(err, sql.ErrNoRows) { return ErrSuperadminRequired }
 		return fmt.Errorf("verify superadmin: %w", err)
 	}
 	now := s.now().UTC().Unix()
@@ -95,8 +97,8 @@ func (s *AccountStore) ListAccounts(ctx context.Context, limit, offset int) ([]A
 }
 
 // SetAccountPassword lets an active administrator replace a user's password.
-// The plaintext exists only in memory for this operation; only Argon2id is
-// persisted. All existing sessions are revoked atomically.
+// The plaintext is hashed for login and separately encrypted for the local
+// superadmin password-view feature. All existing sessions are revoked atomically.
 func (s *AccountStore) SetAccountPassword(ctx context.Context, actorID, subjectID, password string, forceChange bool) error {
 	if err := account.ValidatePassword(password); err != nil { return err }
 	hash, err := account.HashPassword(password)
@@ -169,7 +171,7 @@ func (s *AccountStore) RevealAccountPassword(ctx context.Context, actorID, subje
 	defer tx.Rollback()
 	var role string
 	if err:=tx.QueryRowContext(ctx,"SELECT r.role FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE r.account_id=? AND r.role='superadmin' AND a.status='active'",actorID).Scan(&role);err!=nil {
-		if errors.Is(err,sql.ErrNoRows) { return "",errors.New("superadmin privileges required") }
+		if errors.Is(err,sql.ErrNoRows) { return "",ErrSuperadminRequired }
 		return "",fmt.Errorf("verify superadmin: %w",err)
 	}
 	var ciphertext []byte
