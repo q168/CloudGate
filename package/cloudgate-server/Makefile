@@ -4,7 +4,7 @@ PKG_NAME:=cloudgate-server
 PKG_VERSION:=0.1.0
 PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
-PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)
+PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 PKG_BUILD_DEPENDS:=golang/host
 
 include $(INCLUDE_DIR)/package.mk
@@ -21,8 +21,8 @@ define Package/cloudgate-server
 endef
 
 define Package/cloudgate-server/description
- CloudGate diagnostic backend foundation. Account, portal, and storage APIs
- are not yet implemented in this milestone.
+ CloudGate backend foundation with account primitives and SQLite persistence.
+ Public HTTP APIs, portal integration, and file storage are not yet enabled.
 endef
 
 define Build/Prepare
