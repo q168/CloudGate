@@ -11,7 +11,7 @@ Implemented in the current development branch:
 - Password-view copies are AES-256-GCM encrypted; the key is stored at `/etc/cloudgate/password.key` with restrictive permissions, outside the user-data mount.
 - One-time superadmin bootstrap using `-bootstrap-admin-phone`; the generated temporary password is printed once and must be changed after first login.
 
-The listener defaults to `127.0.0.1:9080`. The current service has consent-aware registration, bounded process-local login/registration throttling, but no HTTPS ingress, file API, openNDS FAS adapter, or LuCI screens. Do not expose it to guest networks or use credential endpoints without a trusted HTTPS layer.
+The listener defaults to `127.0.0.1:9080`. The current service has consent-aware registration, bounded process-local login/registration throttling and a two-slot Argon2 concurrency cap, but no HTTPS ingress, file API, openNDS FAS adapter, or LuCI screens. Do not expose it to guest networks or use credential endpoints without a trusted HTTPS layer.
 
 The Go tests have been authored but have not yet been run in the current environment because dependency downloads were unavailable. No target IPK or RAX3000M hardware validation is claimed.
 
@@ -20,4 +20,4 @@ The Go tests have been authored but have not yet been run in the current environ
 
 ## Registration API
 
-`POST /auth/register` accepts a mainland China mobile number, password, and three separate consent booleans (`wifi_terms`, `storage_terms`, `privacy_notice`). All three must be true. The server assigns the consent document version (`1`) and persists each grant independently; clients cannot submit or override the version. Registration does not verify phone ownership and does not send SMS. Registration is limited to 5 attempts per source IP per hour. Login is limited to 10 attempts per source IP and 8 attempts per phone per 10 minutes. Limits are process-local and reset on restart; keep the service loopback-only until trusted HTTPS ingress and deployment-specific proxy handling are implemented.
+`POST /auth/register` accepts a mainland China mobile number, password, and three separate consent booleans (`wifi_terms`, `storage_terms`, `privacy_notice`). All three must be true. The server assigns the consent document version (`1`) and persists each grant independently; clients cannot submit or override the version. Registration does not verify phone ownership and does not send SMS. Registration is limited to 5 attempts per source IP per hour. Login is limited to 10 attempts per source IP and 8 attempts per phone per 10 minutes. Limits are process-local and reset on restart; forwarded headers are ignored. Registration and login share a two-slot Argon2 semaphore to cap concurrent memory-hard operations on the router. Keep the service loopback-only until trusted HTTPS ingress and deployment-specific proxy handling are implemented.
