@@ -1,8 +1,5 @@
 # Account data model — milestone A1
 
-This milestone establishes the persistence contract before selecting and
-integrating the SQLite driver and Argon2id implementation.
-
 ## Tables
 
 - `accounts`: immutable UUID, unique canonical phone identifier, encoded
@@ -14,6 +11,15 @@ integrating the SQLite driver and Argon2id implementation.
   storage terms and privacy notice, with exact document version and
   timestamps. Revocation is recorded explicitly.
 - `schema_migrations`: applied migration versions.
+
+## Password hashing
+
+The server pins `golang.org/x/crypto v0.41.0` (BSD-3-Clause), whose module
+declares Go 1.23.0 compatibility. Passwords are hashed with Argon2id using a
+32 MiB memory cost, two passes, one lane, a random 16-byte salt and a 32-byte
+derived key. The encoded parameters are bounded before verification to avoid
+database corruption turning into an unbounded memory/CPU request. The profile
+must be benchmarked on the target router before production enablement.
 
 ## Fail-closed rules
 
@@ -27,9 +33,12 @@ integrating the SQLite driver and Argon2id implementation.
 - Consent to Wi-Fi access does not imply consent to cloud storage or privacy
   terms.
 
-## Deliberately not implemented in A1
+## Implementation status
 
-The schema is not yet connected to a database driver, and there is no account
-HTTP endpoint, Argon2id verifier, session middleware, administrator UI, or
-openNDS FAS integration in this milestone. Those features must be implemented
-and tested before enabling the service beyond its loopback diagnostic mode.
+Phone validation, password policy, Argon2id hash/verify, random session tokens,
+opaque UUID generation, consent validation, the initial SQLite schema and a
+transactional migration runner are present. The migration runner accepts a
+`database/sql` handle, but no SQLite driver is selected or registered yet.
+Account registration/login, session persistence and HTTP middleware are not
+implemented yet. The server must remain loopback-only until HTTPS ingress and
+guest-network isolation are complete.
