@@ -2,21 +2,15 @@
 
 Go backend package for CloudGate.
 
-The current source contains:
-- A loopback-only diagnostic HTTP server.
-- Mainland mobile-number and password policy validation.
-- Argon2id password hashing and verification.
-- Random session-token and opaque UUID generation.
-- A pinned SQLite driver, private database opening, initial schema and
-  transactional migration runner.
+Implemented in the current development branch:
+- Loopback-only HTTP service, health/readiness checks, and fail-closed persistent-mount validation.
+- SQLite database initialization and transactional migrations.
+- Mainland mobile-number validation, Argon2id login hashes, random sessions and UUIDs.
+- Bearer-session login/logout endpoints.
+- Administrator account listing, password reset, session revocation, audit listing, and superadmin-only password viewing.
+- Password-view copies are AES-256-GCM encrypted; the key is stored at `/etc/cloudgate/password.key` with restrictive permissions, outside the user-data mount.
+- One-time superadmin bootstrap using `-bootstrap-admin-phone`; the generated temporary password is printed once and must be changed after first login.
 
-Registration/login endpoints, session persistence, rate limiting, storage
-APIs, HTTPS ingress and openNDS FAS are not implemented yet. The diagnostic
-listener defaults to `127.0.0.1:9080`; do not change it to a guest-reachable
-address.
+The listener defaults to `127.0.0.1:9080`. The current service has no registration endpoint, rate limiting, HTTPS ingress, file API, openNDS FAS adapter, or LuCI screens. Do not expose it to guest networks or use credential endpoints without a trusted HTTPS layer.
 
-The SQLite driver uses CGO and the upstream amalgamated SQLite source. The
-OpenWrt Go build helper currently configures the target C cross-compiler;
-verify this against the exact OpenWrt 25.12.7 source tree before claiming a
-successful target build. Database startup must validate the external storage
-mount before opening a database path.
+The Go tests have been authored but have not yet been run in the current environment because dependency downloads were unavailable. No target IPK or RAX3000M hardware validation is claimed.
