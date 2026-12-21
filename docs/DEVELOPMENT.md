@@ -33,6 +33,7 @@
 - [x] Add bearer-session login/logout, self-service password change, and server-side administrator authorization for admin endpoints.
 - [x] Add consent-aware registration HTTP endpoint; server controls the three consent document versions.
 - [x] Add bounded process-local registration/login throttling (registration: 5 per source IP per hour; login: 10 per source IP and 8 per phone per 10 minutes).
+- [x] Cap concurrent Argon2 registration/login operations at two to bound memory pressure on the router.
 - [ ] Add HTTPS ingress; keep credentials inaccessible until trusted HTTPS termination is verified.
 - [ ] Test concurrent registration and session invalidation.
 
