@@ -28,7 +28,7 @@ func TestValidatePassword(t *testing.T) {
 			t.Errorf("ValidatePassword(%q): %v", value, err)
 		}
 	}
-	invalid := []string{"short", "12345678901", strings.Repeat("a", MaxPasswordBytes+1), string(make([]byte, MinPasswordBytes))}
+	invalid := []string{"short", "12345678901", strings.Repeat("a", MaxPasswordBytes+1), string([]byte{0xff, 0xfe, 0xfd, 0xfc, 0xfb, 0xfa, 0xf9, 0xf8, 0xf7, 0xf6, 0xf5, 0xf4})}
 	for _, value := range invalid {
 		if err := ValidatePassword(value); err == nil {
 			t.Errorf("ValidatePassword(%q) unexpectedly succeeded", value)
