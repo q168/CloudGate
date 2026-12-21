@@ -18,6 +18,7 @@ var (
  ErrInvalidSession = errors.New("invalid or expired session")
  ErrPhoneRegistered = errors.New("phone number is already registered")
  ErrAccountNotFound = errors.New("account not found")
+	ErrConsentNotGranted = errors.New("no active consent grant")
 )
 
 const (
@@ -204,6 +205,61 @@ func (s *AccountStore) RevokeSession(ctx context.Context, token string) error {
   return fmt.Errorf("revoke account session: %w", err)
  }
  return nil
+}
+
+// GrantConsent records a new versioned grant. Historical grants are retained;
+// the partial unique index requires any previous active grant to be revoked.
+func (s *AccountStore) GrantConsent(ctx context.Context, accountID string, kind account.ConsentKind, version string) error {
+	if !kind.Valid() || strings.TrimSpace(version) == "" || len(version) > 64 {
+		return errors.New("invalid consent grant")
+	}
+	id, err := account.NewUserID()
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
+		"INSERT INTO consent_records (id, account_id, consent_kind, document_version, granted_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)",
+		id, accountID, string(kind), version, s.now().UTC().Unix())
+	if err != nil {
+		return fmt.Errorf("record consent grant: %w", err)
+	}
+	return nil
+}
+
+// RevokeConsent revokes the currently active grant without deleting its audit
+// record. Wi-Fi and storage authorization checks remain independent.
+func (s *AccountStore) RevokeConsent(ctx context.Context, accountID string, kind account.ConsentKind) error {
+	if !kind.Valid() {
+		return errors.New("invalid consent kind")
+	}
+	result, err := s.db.ExecContext(ctx,
+		"UPDATE consent_records SET revoked_at = ? WHERE account_id = ? AND consent_kind = ? AND revoked_at IS NULL",
+		s.now().UTC().Unix(), accountID, string(kind))
+	if err != nil {
+		return fmt.Errorf("revoke consent: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrConsentNotGranted
+	}
+	return nil
+}
+
+func (s *AccountStore) HasActiveConsent(ctx context.Context, accountID string, kind account.ConsentKind) (bool, error) {
+	if !kind.Valid() {
+		return false, errors.New("invalid consent kind")
+	}
+	var exists bool
+	err := s.db.QueryRowContext(ctx,
+		"SELECT EXISTS(SELECT 1 FROM consent_records WHERE account_id = ? AND consent_kind = ? AND revoked_at IS NULL)",
+		accountID, string(kind)).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check consent: %w", err)
+	}
+	return exists, nil
 }
 
 func (s *AccountStore) SetQuota(ctx context.Context, accountID string, quotaBytes int64) error {
