@@ -37,6 +37,7 @@ func TestVerifyPasswordRejectsUnsafeHashParameters(t *testing.T) {
 		"argon2id$v=19$m=999999999,t=2,p=1$YWJjZGVmZ2hpamtsbW5vcA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 		"argon2id$v=19$m=32768,t=2,p=1,p=1$YWJjZGVmZ2hpamtsbW5vcA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 		"argon2id$v=19$m=32768,t=2,p=1$bad!salt$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		strings.Repeat("x", 257),
 	}
 	for _, encoded := range cases {
 		if err := VerifyPassword("a-correct-password", encoded); err == nil {
