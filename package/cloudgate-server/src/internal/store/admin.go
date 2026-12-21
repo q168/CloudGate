@@ -1,0 +1,154 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/q168/CloudGate/cloudgate-server/internal/account"
+)
+
+type AdminAccount struct {
+	Account
+	Role string
+	ForcePasswordChange bool
+}
+
+type AuditEvent struct {
+	ID string
+	ActorID string
+	SubjectID string
+	Action string
+	Details json.RawMessage
+	CreatedAt time.Time
+}
+
+func (s *AccountStore) Role(ctx context.Context, accountID string) (string, error) {
+	var role string
+	err := s.db.QueryRowContext(ctx,
+		"SELECT role FROM account_roles WHERE account_id = ? AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND status = 'active')",
+		accountID, accountID).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("lookup account role: %w", err)
+	}
+	return role, nil
+}
+
+// GrantRole permits only an existing superadmin to grant or change roles.
+// Initial superadmin provisioning is intentionally an offline bootstrap step.
+func (s *AccountStore) GrantRole(ctx context.Context, actorID, subjectID, role string) error {
+	if role != "admin" && role != "superadmin" {
+		return errors.New("invalid administrator role")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil { return fmt.Errorf("begin role change: %w", err) }
+	defer tx.Rollback()
+	var actorRole string
+	if err := tx.QueryRowContext(ctx, "SELECT r.role FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE r.account_id=? AND r.role='superadmin' AND a.status='active'", actorID).Scan(&actorRole); err != nil {
+		if errors.Is(err, sql.ErrNoRows) { return errors.New("superadmin privileges required") }
+		return fmt.Errorf("verify superadmin: %w", err)
+	}
+	now := s.now().UTC().Unix()
+	result, err := tx.ExecContext(ctx,
+		"INSERT INTO account_roles(account_id, role, granted_at, granted_by) SELECT id, ?, ?, ? FROM accounts WHERE id=? AND status='active' ON CONFLICT(account_id) DO UPDATE SET role=excluded.role, granted_at=excluded.granted_at, granted_by=excluded.granted_by",
+		role, now, actorID, subjectID)
+	if err != nil { return fmt.Errorf("grant administrator role: %w", err) }
+	rows, err := result.RowsAffected()
+	if err != nil { return err }
+	if rows == 0 { return ErrAccountNotFound }
+	if err := insertAudit(ctx, tx, actorID, subjectID, "account.role_changed", map[string]string{"role": role}, now); err != nil { return err }
+	if err := tx.Commit(); err != nil { return fmt.Errorf("commit role change: %w", err) }
+	return nil
+}
+
+// ListAccounts returns a bounded page for an authenticated administrator.
+// The caller must enforce administrator authorization before invoking it.
+func (s *AccountStore) ListAccounts(ctx context.Context, limit, offset int) ([]AdminAccount, error) {
+	if limit < 1 || limit > 200 || offset < 0 {
+		return nil, errors.New("invalid account page")
+	}
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT a.id,a.phone,a.status,a.quota_bytes,a.used_bytes,a.created_at,COALESCE(r.role,''),a.force_password_change FROM accounts a LEFT JOIN account_roles r ON r.account_id=a.id ORDER BY a.created_at DESC,a.id LIMIT ? OFFSET ?",
+		limit, offset)
+	if err != nil { return nil, fmt.Errorf("list accounts: %w", err) }
+	defer rows.Close()
+	result := make([]AdminAccount, 0)
+	for rows.Next() {
+		var item AdminAccount
+		var created int64
+		var force int
+		if err := rows.Scan(&item.ID,&item.Phone,&item.Status,&item.QuotaBytes,&item.UsedBytes,&created,&item.Role,&force); err != nil {
+			return nil, fmt.Errorf("scan account: %w", err)
+		}
+		item.CreatedAt=time.Unix(created,0).UTC()
+		item.ForcePasswordChange=force==1
+		result=append(result,item)
+	}
+	if err := rows.Err(); err != nil { return nil, fmt.Errorf("iterate accounts: %w", err) }
+	return result,nil
+}
+
+// SetAccountPassword lets an active administrator replace a user's password.
+// The plaintext exists only in memory for this operation; only Argon2id is
+// persisted. All existing sessions are revoked atomically.
+func (s *AccountStore) SetAccountPassword(ctx context.Context, actorID, subjectID, password string, forceChange bool) error {
+	if err := account.ValidatePassword(password); err != nil { return err }
+	hash, err := account.HashPassword(password)
+	if err != nil { return err }
+	tx, err := s.db.BeginTx(ctx,nil)
+	if err != nil { return fmt.Errorf("begin password update: %w",err) }
+	defer tx.Rollback()
+	var role string
+	err=tx.QueryRowContext(ctx,"SELECT r.role FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE r.account_id=? AND r.role IN ('admin','superadmin') AND a.status='active'",actorID).Scan(&role)
+	if errors.Is(err,sql.ErrNoRows) { return errors.New("administrator privileges required") }
+	if err != nil { return fmt.Errorf("verify administrator: %w",err) }
+	now:=s.now().UTC().Unix()
+	result,err:=tx.ExecContext(ctx,"UPDATE accounts SET password_hash=?,force_password_change=?,updated_at=? WHERE id=? AND status='active'",hash,boolInt(forceChange),now,subjectID)
+	if err!=nil { return fmt.Errorf("update account password: %w",err) }
+	rows,err:=result.RowsAffected()
+	if err!=nil { return err }
+	if rows==0 { return ErrAccountNotFound }
+	if _,err=tx.ExecContext(ctx,"UPDATE sessions SET revoked_at=? WHERE account_id=? AND revoked_at IS NULL",now,subjectID); err!=nil {
+		return fmt.Errorf("revoke sessions after password change: %w",err)
+	}
+	if err:=insertAudit(ctx,tx,actorID,subjectID,"account.password_reset",map[string]bool{"force_change":forceChange},now); err!=nil { return err }
+	if err:=tx.Commit(); err!=nil { return fmt.Errorf("commit password update: %w",err) }
+	return nil
+}
+
+func boolInt(value bool) int { if value { return 1 }; return 0 }
+
+func insertAudit(ctx context.Context, tx *sql.Tx, actorID, subjectID, action string, details any, now int64) error {
+	id,err:=account.NewUserID()
+	if err!=nil { return err }
+	encoded,err:=json.Marshal(details)
+	if err!=nil { return fmt.Errorf("encode audit details: %w",err) }
+	_,err=tx.ExecContext(ctx,"INSERT INTO security_audit(id,actor_id,subject_id,action,details,created_at) VALUES(?,?,?,?,?,?)",id,actorID,subjectID,action,string(encoded),now)
+	if err!=nil { return fmt.Errorf("write security audit: %w",err) }
+	return nil
+}
+
+func (s *AccountStore) ListAudit(ctx context.Context, limit, offset int) ([]AuditEvent,error) {
+	if limit<1 || limit>200 || offset<0 { return nil,errors.New("invalid audit page") }
+	rows,err:=s.db.QueryContext(ctx,"SELECT id,COALESCE(actor_id,''),COALESCE(subject_id,''),action,details,created_at FROM security_audit ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",limit,offset)
+	if err!=nil { return nil,fmt.Errorf("list security audit: %w",err) }
+	defer rows.Close()
+	events:=make([]AuditEvent,0)
+	for rows.Next() {
+		var e AuditEvent
+		var details string
+		var created int64
+		if err:=rows.Scan(&e.ID,&e.ActorID,&e.SubjectID,&e.Action,&details,&created);err!=nil { return nil,err }
+		e.Details=json.RawMessage(details)
+		e.CreatedAt=time.Unix(created,0).UTC()
+		events=append(events,e)
+	}
+	if err:=rows.Err();err!=nil { return nil,err }
+	return events,nil
+}
