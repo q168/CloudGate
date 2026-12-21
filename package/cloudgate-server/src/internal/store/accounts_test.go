@@ -1,0 +1,65 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/q168/CloudGate/cloudgate-server/internal/account"
+)
+
+func TestAccountRegistrationLoginAndSessionRevocation(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := OpenSQLite(ctx, filepath.Join(dir, "cloudgate.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	migrations, err := os.DirFS("../../migrations"), error(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, db, migrations); err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := NewAccountStore(db, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants := []ConsentGrant{
+		{Kind: account.ConsentWiFi, Version: "wifi-terms-v1"},
+		{Kind: account.ConsentStorage, Version: "storage-terms-v1"},
+		{Kind: account.ConsentPrivacy, Version: "privacy-v1"},
+	}
+	created, err := accounts.Register(ctx, "13800138000", "a-long-and-unique-password", grants)
+	if err != nil {
+		t.Fatalf("register account: %v", err)
+	}
+	if created.ID == "" || created.Status != "active" || created.QuotaBytes != 0 {
+		t.Fatalf("unexpected new account: %+v", created)
+	}
+	if _, err := accounts.Login(ctx, "13800138000", "wrong-password-should-not-work"); !errors.Is(err, ErrAuthenticationFailed) {
+		t.Fatalf("wrong password error = %v", err)
+	}
+	session, err := accounts.Login(ctx, "13800138000", "a-long-and-unique-password")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	authenticated, err := accounts.AuthenticateSession(ctx, session.Token)
+	if err != nil {
+		t.Fatalf("authenticate session: %v", err)
+	}
+	if authenticated.ID != created.ID {
+		t.Fatalf("session account = %q, want %q", authenticated.ID, created.ID)
+	}
+	if err := accounts.DisableAccount(ctx, created.ID); err != nil {
+		t.Fatalf("disable account: %v", err)
+	}
+	if _, err := accounts.AuthenticateSession(ctx, session.Token); !errors.Is(err, ErrInvalidSession) {
+		t.Fatalf("disabled account session error = %v, want ErrInvalidSession", err)
+	}
+}
