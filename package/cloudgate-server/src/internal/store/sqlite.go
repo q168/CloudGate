@@ -28,24 +28,35 @@ func OpenSQLite(ctx context.Context, databasePath string) (*sql.DB, error) {
 	if parentInfo.Mode()&os.ModeSymlink != 0 || !parentInfo.IsDir() {
 		return nil, errors.New("database parent must be a real directory, not a symlink")
 	}
+	if parentInfo.Mode().Perm()&0022 != 0 {
+		return nil, errors.New("database parent must not be group- or world-writable")
+	}
+
+	if existing, err := os.Lstat(databasePath); err == nil {
+		if existing.Mode()&os.ModeSymlink != 0 || !existing.Mode().IsRegular() {
+			return nil, errors.New("database path must be a regular file, not a symlink")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("inspect database file: %w", err)
+	}
 
 	file, err := os.OpenFile(databasePath, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, fmt.Errorf("create database file: %w", err)
 	}
 	info, statErr := file.Stat()
-	closeErr := file.Close()
-	if statErr != nil {
-		return nil, fmt.Errorf("inspect database file: %w", statErr)
+	pathInfo, pathErr := os.Lstat(databasePath)
+	if statErr != nil || pathErr != nil || !info.Mode().IsRegular() ||
+		pathInfo.Mode()&os.ModeSymlink != 0 || !os.SameFile(info, pathInfo) {
+		_ = file.Close()
+		return nil, errors.New("database file changed during secure open")
 	}
-	if closeErr != nil {
-		return nil, fmt.Errorf("close database file: %w", closeErr)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, errors.New("database path is not a regular file")
-	}
-	if err := os.Chmod(databasePath, 0600); err != nil {
+	if err := file.Chmod(0600); err != nil {
+		_ = file.Close()
 		return nil, fmt.Errorf("secure database file permissions: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return nil, fmt.Errorf("close database file: %w", err)
 	}
 
 	u := url.URL{Scheme: "file", Path: databasePath}
