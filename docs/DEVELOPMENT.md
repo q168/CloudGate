@@ -31,7 +31,8 @@
 - [x] Persist independent consent grants, versions, and revocations.
 - [x] Add administrator account listing, password reset, audited superadmin password reveal, and audit-list store operations.
 - [x] Add bearer-session login/logout, self-service password change, and server-side administrator authorization for admin endpoints.
-- [ ] Add registration HTTP endpoint, login throttling, and abuse controls.
+- [x] Add consent-aware registration HTTP endpoint; server controls the three consent document versions.
+- [ ] Add login/registration throttling and abuse controls.
 - [ ] Add HTTPS ingress; keep credentials inaccessible until trusted HTTPS termination is verified.
 - [ ] Test concurrent registration and session invalidation.
 
