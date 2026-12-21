@@ -45,6 +45,4 @@ CREATE TABLE IF NOT EXISTS consent_records (
 
 CREATE INDEX IF NOT EXISTS idx_consents_account_kind
     ON consent_records(account_id, consent_kind, granted_at);
-
-INSERT OR IGNORE INTO schema_migrations(version, applied_at)
-VALUES (1, CAST(strftime('%s', 'now') AS INTEGER));
+\n
