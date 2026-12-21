@@ -19,10 +19,7 @@ func TestAccountRegistrationLoginAndSessionRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	migrations, err := os.DirFS("../../migrations"), error(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	migrations := os.DirFS("../../migrations")
 	if err := Migrate(ctx, db, migrations); err != nil {
 		t.Fatal(err)
 	}
