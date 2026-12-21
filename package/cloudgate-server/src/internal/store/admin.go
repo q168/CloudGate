@@ -101,6 +101,11 @@ func (s *AccountStore) SetAccountPassword(ctx context.Context, actorID, subjectI
 	if err := account.ValidatePassword(password); err != nil { return err }
 	hash, err := account.HashPassword(password)
 	if err != nil { return err }
+	var ciphertext []byte
+	if s.passwordVault != nil {
+		ciphertext, err = s.passwordVault.Encrypt(password)
+		if err != nil { return fmt.Errorf("encrypt password copy: %w",err) }
+	}
 	tx, err := s.db.BeginTx(ctx,nil)
 	if err != nil { return fmt.Errorf("begin password update: %w",err) }
 	defer tx.Rollback()
@@ -109,7 +114,7 @@ func (s *AccountStore) SetAccountPassword(ctx context.Context, actorID, subjectI
 	if errors.Is(err,sql.ErrNoRows) { return errors.New("administrator privileges required") }
 	if err != nil { return fmt.Errorf("verify administrator: %w",err) }
 	now:=s.now().UTC().Unix()
-	result,err:=tx.ExecContext(ctx,"UPDATE accounts SET password_hash=?,force_password_change=?,updated_at=? WHERE id=? AND status='active'",hash,boolInt(forceChange),now,subjectID)
+	result,err:=tx.ExecContext(ctx,"UPDATE accounts SET password_hash=?,password_ciphertext=?,force_password_change=?,updated_at=? WHERE id=? AND status='active'",hash,ciphertext,boolInt(forceChange),now,subjectID)
 	if err!=nil { return fmt.Errorf("update account password: %w",err) }
 	rows,err:=result.RowsAffected()
 	if err!=nil { return err }
@@ -151,4 +156,30 @@ func (s *AccountStore) ListAudit(ctx context.Context, limit, offset int) ([]Audi
 	}
 	if err:=rows.Err();err!=nil { return nil,err }
 	return events,nil
+}
+
+func (s *AccountStore) SetPasswordVault(vault *account.PasswordVault) { s.passwordVault = vault }
+
+// RevealAccountPassword is restricted to the superadmin role and audits each
+// successful reveal. The decrypted value is returned only to the caller.
+func (s *AccountStore) RevealAccountPassword(ctx context.Context, actorID, subjectID string) (string,error) {
+	if s.passwordVault==nil { return "",errors.New("password vault is unavailable") }
+	tx,err:=s.db.BeginTx(ctx,nil)
+	if err!=nil { return "",fmt.Errorf("begin password reveal audit: %w",err) }
+	defer tx.Rollback()
+	var role string
+	if err:=tx.QueryRowContext(ctx,"SELECT r.role FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE r.account_id=? AND r.role='superadmin' AND a.status='active'",actorID).Scan(&role);err!=nil {
+		if errors.Is(err,sql.ErrNoRows) { return "",errors.New("superadmin privileges required") }
+		return "",fmt.Errorf("verify superadmin: %w",err)
+	}
+	var ciphertext []byte
+	if err:=tx.QueryRowContext(ctx,"SELECT password_ciphertext FROM accounts WHERE id=? AND status!='deleted'",subjectID).Scan(&ciphertext);err!=nil {
+		if errors.Is(err,sql.ErrNoRows) { return "",ErrAccountNotFound }
+		return "",fmt.Errorf("load encrypted password: %w",err)
+	}
+	password,err:=s.passwordVault.Decrypt(ciphertext)
+	if err!=nil { return "",err }
+	if err:=insertAudit(ctx,tx,actorID,subjectID,"account.password_viewed",map[string]string{"method":"superadmin_reveal"},s.now().UTC().Unix());err!=nil { return "",err }
+	if err:=tx.Commit();err!=nil { return "",fmt.Errorf("commit password reveal audit: %w",err) }
+	return password,nil
 }
