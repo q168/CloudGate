@@ -25,8 +25,8 @@
 - [x] Mainland phone-format validation; no SMS integration.
 - [x] Password input policy and cryptographically random session-token primitives.
 - [x] Initial SQLite schema for accounts, sessions, and independent consent records.
-- [ ] Integrate reviewed Argon2id hashing and verification.
-- [ ] Integrate SQLite driver and transactional versioned migration runner.
+- [x] Integrate reviewed Argon2id hashing and verification.
+- [x] Integrate SQLite driver and transactional versioned migration runner.
 - [ ] Implement registration/login, expiry, revocation, throttling, account disable/delete.
 - [ ] Add HTTP/session middleware; keep credentials inaccessible until HTTPS ingress is verified.
 - [ ] Test concurrent registration and session invalidation.
