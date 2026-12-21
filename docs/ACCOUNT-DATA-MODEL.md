@@ -19,7 +19,11 @@ declares Go 1.23.0 compatibility. Passwords are hashed with Argon2id using a
 32 MiB memory cost, two passes, one lane, a random 16-byte salt and a 32-byte
 derived key. The encoded parameters are bounded before verification to avoid
 database corruption turning into an unbounded memory/CPU request. The profile
-must be benchmarked on the target router before production enablement.
+must be benchmarked on the target router before production enablement.\n\nSQLite is provided by `github.com/mattn/go-sqlite3 v1.14.24` (MIT), using its
+bundled SQLite amalgamation and CGO. The database file is created with mode
+0600 below an existing, non-symlink, non-group/world-writable parent directory.
+The opener deliberately does not create missing parent directories; startup
+must validate the persistent mount before calling it.
 
 ## Fail-closed rules
 
@@ -37,8 +41,7 @@ must be benchmarked on the target router before production enablement.
 
 Phone validation, password policy, Argon2id hash/verify, random session tokens,
 opaque UUID generation, consent validation, the initial SQLite schema and a
-transactional migration runner are present. The migration runner accepts a
-`database/sql` handle, but no SQLite driver is selected or registered yet.
+transactional migration runner, and SQLite driver/open helper are present.
 Account registration/login, session persistence and HTTP middleware are not
 implemented yet. The server must remain loopback-only until HTTPS ingress and
 guest-network isolation are complete.
