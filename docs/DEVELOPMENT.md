@@ -13,20 +13,23 @@
 ### M0 — Repository and build skeleton
 - [x] Initialize repository documentation.
 - [x] Create an isolated development branch.
-- [ ] Add OpenWrt package skeletons.
+- [x] Add initial OpenWrt package skeletons.
 - [ ] Cross-compile for the actual RAX3000M target.
 
 ### M1 — Service foundation
-- [ ] Init script, UCI configuration, bounded logging, health/readiness checks.
-- [ ] Confirm persistent mount detection and fail-closed behavior.
+- [x] Init script, UCI configuration, health/readiness checks.
+- [ ] Confirm persistent mount detection and fail-closed behavior on device.
 - [ ] Verify clean start/stop/restart and reboot persistence.
 
 ### M2 — Accounts and consent
-- [ ] Mainland phone-format validation; no SMS integration.
-- [ ] Password registration/login with Argon2id.
-- [ ] SQLite schema and versioned migrations.
-- [ ] Session expiry, revocation, throttling, account disable/delete.
-- [ ] Separate versioned consent records.
+- [x] Mainland phone-format validation; no SMS integration.
+- [x] Password input policy and cryptographically random session-token primitives.
+- [x] Initial SQLite schema for accounts, sessions, and independent consent records.
+- [ ] Integrate reviewed Argon2id hashing and verification.
+- [ ] Integrate SQLite driver and transactional versioned migration runner.
+- [ ] Implement registration/login, expiry, revocation, throttling, account disable/delete.
+- [ ] Add HTTP/session middleware; keep credentials inaccessible until HTTPS ingress is verified.
+- [ ] Test concurrent registration and session invalidation.
 
 ### M3 — Browser cloud drive
 - [ ] Per-user UUID directories and strict authorization.
