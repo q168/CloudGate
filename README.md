@@ -37,7 +37,7 @@ docs/
 
 ## Development status
 
-This repository is being bootstrapped. The initial commits establish the project structure and engineering constraints; they do not claim that the complete portal, account system, or cloud-drive features are already implemented.
+The repository now includes the initial account persistence layer, bearer-session login/logout, administrator account/password operations, encrypted local password viewing for the superadmin, and audit records. Registration HTTP endpoints, rate limiting, HTTPS ingress, LuCI screens, openNDS integration, and the cloud-drive API remain under development. These are not yet a complete deployable product.
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for milestones and acceptance criteria.
 
