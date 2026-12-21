@@ -32,7 +32,7 @@
 - [x] Add administrator account listing, password reset, audited superadmin password reveal, and audit-list store operations.
 - [x] Add bearer-session login/logout, self-service password change, and server-side administrator authorization for admin endpoints.
 - [x] Add consent-aware registration HTTP endpoint; server controls the three consent document versions.
-- [ ] Add login/registration throttling and abuse controls.
+- [x] Add bounded process-local registration/login throttling (registration: 5 per source IP per hour; login: 10 per source IP and 8 per phone per 10 minutes).
 - [ ] Add HTTPS ingress; keep credentials inaccessible until trusted HTTPS termination is verified.
 - [ ] Test concurrent registration and session invalidation.
 
