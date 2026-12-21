@@ -45,6 +45,9 @@ func HashPassword(password string) (string, error) {
 // parameters before running the KDF so a corrupted database row cannot request
 // unbounded memory or CPU. It never accepts another algorithm or version.
 func VerifyPassword(password, encoded string) error {
+	if len(encoded) > 256 {
+		return errors.New("password hash exceeds maximum encoded length")
+	}
 	if err := ValidatePassword(password); err != nil {
 		return err
 	}
