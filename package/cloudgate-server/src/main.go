@@ -56,7 +56,7 @@ func main() {
 			bootstrapPassword := base64.RawURLEncoding.EncodeToString(randomPassword)
 			created, err := accountStore.BootstrapSuperadmin(context.Background(), *bootstrapPhone, bootstrapPassword)
 			if err != nil { log.Fatalf("bootstrap superadmin: %v", err) }
-			fmt.Printf("CloudGate superadmin created for %s (id %s)\\nTemporary password (shown once): %s\\nChange it immediately after first login.\\n", created.Phone, created.ID, bootstrapPassword)
+			fmt.Printf("CloudGate superadmin created for %s (id %s)\nTemporary password (shown once): %s\nChange it immediately after first login.\n", created.Phone, created.ID, bootstrapPassword)
 			return
 		}
 		adminRoutes = (httpapi.AdminAPI{Accounts: accountStore}).Handler()
