@@ -28,8 +28,8 @@ func OpenSQLite(ctx context.Context, databasePath string) (*sql.DB, error) {
 	if parentInfo.Mode()&os.ModeSymlink != 0 || !parentInfo.IsDir() {
 		return nil, errors.New("database parent must be a real directory, not a symlink")
 	}
-	if parentInfo.Mode().Perm()&0022 != 0 {
-		return nil, errors.New("database parent must not be group- or world-writable")
+	if parentInfo.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("database parent must be private (0700 or stricter)")
 	}
 
 	if existing, err := os.Lstat(databasePath); err == nil {
