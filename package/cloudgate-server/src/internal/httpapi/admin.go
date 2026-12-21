@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -64,7 +65,7 @@ func (api AdminAPI) setPassword(w http.ResponseWriter,r *http.Request) {
 	decoder:=json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err:=decoder.Decode(&request);err!=nil { http.Error(w,"invalid request",http.StatusBadRequest); return }
-	if err:=decoder.Decode(&struct{}{});err==nil { http.Error(w,"invalid request",http.StatusBadRequest); return }
+	if err:=decoder.Decode(&struct{}{});err!=io.EOF { http.Error(w,"invalid request",http.StatusBadRequest); return }
 	actor,_:=r.Context().Value(actorContextKey{}).(string)
 	if actor=="" { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
 	if err:=api.Accounts.SetAccountPassword(r.Context(),actor,r.PathValue("id"),request.Password,request.ForceChange);err!=nil {
