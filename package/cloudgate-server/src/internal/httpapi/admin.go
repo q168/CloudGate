@@ -32,6 +32,7 @@ func (api AdminAPI) requireAdmin(next http.Handler) http.Handler {
 		token:=strings.TrimSpace(strings.TrimPrefix(header,"Bearer "))
 		actor,err:=api.Accounts.AuthenticateSession(r.Context(),token)
 		if err!=nil { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+		if actor.ForcePasswordChange { http.Error(w,"password change required",http.StatusForbidden); return }
 		role,err:=api.Accounts.Role(r.Context(),actor.ID)
 		if err!=nil { http.Error(w,"internal error",http.StatusInternalServerError); return }
 		if role!="admin" && role!="superadmin" { http.Error(w,"forbidden",http.StatusForbidden); return }
