@@ -1,0 +1,266 @@
+package store
+
+import (
+ "context"
+ "crypto/rand"
+ "database/sql"
+ "encoding/base64"
+ "errors"
+ "fmt"
+ "strings"
+ "time"
+
+ "github.com/q168/CloudGate/cloudgate-server/internal/account"
+)
+
+var (
+ ErrAuthenticationFailed = errors.New("invalid phone number or password")
+ ErrInvalidSession = errors.New("invalid or expired session")
+ ErrPhoneRegistered = errors.New("phone number is already registered")
+ ErrAccountNotFound = errors.New("account not found")
+)
+
+const (
+ minSessionTTL = 5 * time.Minute
+ maxSessionTTL = 30 * 24 * time.Hour
+)
+
+type ConsentGrant struct {
+ Kind account.ConsentKind
+ Version string
+}
+
+type Account struct {
+ ID string
+ Phone string
+ Status string
+ QuotaBytes int64
+ UsedBytes int64
+ CreatedAt time.Time
+}
+
+type Session struct {
+ Token string
+ AccountID string
+ ExpiresAt time.Time
+}
+
+// AccountStore owns account registration, password authentication and
+// revocable sessions. HTTP handlers must not bypass this service.
+type AccountStore struct {
+ db *sql.DB
+ sessionTTL time.Duration
+ dummyHash string
+ now func() time.Time
+}
+
+func NewAccountStore(db *sql.DB, sessionTTL time.Duration) (*AccountStore, error) {
+ if db == nil {
+  return nil, errors.New("account database is nil")
+ }
+ if sessionTTL < minSessionTTL || sessionTTL > maxSessionTTL {
+  return nil, fmt.Errorf("session lifetime must be between %s and %s", minSessionTTL, maxSessionTTL)
+ }
+ dummySecret := make([]byte, 32)
+ if _, err := rand.Read(dummySecret); err != nil {
+  return nil, fmt.Errorf("initialize authentication timing secret: %w", err)
+ }
+ dummyHash, err := account.HashPassword(base64.RawURLEncoding.EncodeToString(dummySecret))
+ if err != nil {
+  return nil, fmt.Errorf("initialize authentication timing hash: %w", err)
+ }
+ return &AccountStore{db: db, sessionTTL: sessionTTL, dummyHash: dummyHash, now: time.Now}, nil
+}
+
+func (s *AccountStore) Register(ctx context.Context, phone, password string, grants []ConsentGrant) (Account, error) {
+ if err := account.ValidatePhone(phone); err != nil {
+  return Account{}, err
+ }
+ if err := account.ValidatePassword(password); err != nil {
+  return Account{}, err
+ }
+ kinds := make([]account.ConsentKind, 0, len(grants))
+ seen := make(map[account.ConsentKind]bool, len(grants))
+ for _, grant := range grants {
+  if !grant.Kind.Valid() || seen[grant.Kind] || strings.TrimSpace(grant.Version) == "" || len(grant.Version) > 64 {
+   return Account{}, errors.New("invalid or duplicate consent grant")
+  }
+  seen[grant.Kind] = true
+  kinds = append(kinds, grant.Kind)
+ }
+ if err := account.ValidateConsents(kinds); err != nil {
+  return Account{}, err
+ }
+ id, err := account.NewUserID()
+ if err != nil {
+  return Account{}, err
+ }
+ passwordHash, err := account.HashPassword(password)
+ if err != nil {
+  return Account{}, err
+ }
+ now := s.now().UTC()
+ tx, err := s.db.BeginTx(ctx, nil)
+ if err != nil {
+  return Account{}, fmt.Errorf("begin account registration: %w", err)
+ }
+ defer tx.Rollback()
+ _, err = tx.ExecContext(ctx,
+  "INSERT INTO accounts (id, phone, password_hash, status, quota_bytes, used_bytes, created_at, updated_at) VALUES (?, ?, ?, 'active', 0, 0, ?, ?)",
+  id, phone, passwordHash, now.Unix(), now.Unix())
+ if err != nil {
+  if strings.Contains(strings.ToLower(err.Error()), "unique") {
+   return Account{}, ErrPhoneRegistered
+  }
+  return Account{}, fmt.Errorf("insert account: %w", err)
+ }
+ for _, grant := range grants {
+  consentID, idErr := account.NewUserID()
+  if idErr != nil {
+   return Account{}, idErr
+  }
+  _, err = tx.ExecContext(ctx,
+   "INSERT INTO consent_records (id, account_id, consent_kind, document_version, granted_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)",
+   consentID, id, string(grant.Kind), grant.Version, now.Unix())
+  if err != nil {
+   return Account{}, fmt.Errorf("insert consent record: %w", err)
+  }
+ }
+ if err := tx.Commit(); err != nil {
+  return Account{}, fmt.Errorf("commit account registration: %w", err)
+ }
+ return Account{ID: id, Phone: phone, Status: "active", CreatedAt: now}, nil
+}
+
+func (s *AccountStore) Login(ctx context.Context, phone, password string) (Session, error) {
+ if err := account.ValidatePhone(phone); err != nil {
+  _ = account.VerifyPassword(password, s.dummyHash)
+  return Session{}, ErrAuthenticationFailed
+ }
+ if err := account.ValidatePassword(password); err != nil {
+  return Session{}, ErrAuthenticationFailed
+ }
+ var id, passwordHash, status string
+ err := s.db.QueryRowContext(ctx, "SELECT id, password_hash, status FROM accounts WHERE phone = ?", phone).Scan(&id, &passwordHash, &status)
+ if err != nil {
+  if errors.Is(err, sql.ErrNoRows) {
+   _ = account.VerifyPassword(password, s.dummyHash)
+   return Session{}, ErrAuthenticationFailed
+  }
+  return Session{}, fmt.Errorf("lookup account: %w", err)
+ }
+ verifyErr := account.VerifyPassword(password, passwordHash)
+ if verifyErr != nil || status != "active" {
+  return Session{}, ErrAuthenticationFailed
+ }
+ token, err := account.NewSessionToken()
+ if err != nil {
+  return Session{}, err
+ }
+ hash := account.SessionTokenHash(token)
+ now := s.now().UTC()
+ expires := now.Add(s.sessionTTL)
+ _, err = s.db.ExecContext(ctx,
+  "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, NULL)",
+  hash[:], id, now.Unix(), expires.Unix())
+ if err != nil {
+  return Session{}, fmt.Errorf("create account session: %w", err)
+ }
+ return Session{Token: token, AccountID: id, ExpiresAt: expires}, nil
+}
+
+func (s *AccountStore) AuthenticateSession(ctx context.Context, token string) (Account, error) {
+ raw, err := base64.RawURLEncoding.DecodeString(token)
+ if err != nil || len(raw) != account.SessionTokenBytes {
+  return Account{}, ErrInvalidSession
+ }
+ hash := account.SessionTokenHash(token)
+ now := s.now().UTC().Unix()
+ var result Account
+ var createdAt int64
+ err = s.db.QueryRowContext(ctx,
+  "SELECT a.id, a.phone, a.status, a.quota_bytes, a.used_bytes, a.created_at FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND a.status = 'active'",
+  hash[:], now).Scan(&result.ID, &result.Phone, &result.Status, &result.QuotaBytes, &result.UsedBytes, &createdAt)
+ if err != nil {
+  if errors.Is(err, sql.ErrNoRows) {
+   return Account{}, ErrInvalidSession
+  }
+  return Account{}, fmt.Errorf("authenticate session: %w", err)
+ }
+ result.CreatedAt = time.Unix(createdAt, 0).UTC()
+ return result, nil
+}
+
+func (s *AccountStore) RevokeSession(ctx context.Context, token string) error {
+ raw, err := base64.RawURLEncoding.DecodeString(token)
+ if err != nil || len(raw) != account.SessionTokenBytes {
+  return ErrInvalidSession
+ }
+ hash := account.SessionTokenHash(token)
+ _, err = s.db.ExecContext(ctx,
+  "UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
+  s.now().UTC().Unix(), hash[:])
+ if err != nil {
+  return fmt.Errorf("revoke account session: %w", err)
+ }
+ return nil
+}
+
+func (s *AccountStore) SetQuota(ctx context.Context, accountID string, quotaBytes int64) error {
+ if quotaBytes < 0 {
+  return errors.New("quota cannot be negative")
+ }
+ result, err := s.db.ExecContext(ctx,
+  "UPDATE accounts SET quota_bytes = ?, updated_at = ? WHERE id = ? AND status != 'deleted'",
+  quotaBytes, s.now().UTC().Unix(), accountID)
+ if err != nil {
+  return fmt.Errorf("set account quota: %w", err)
+ }
+ rows, err := result.RowsAffected()
+ if err != nil {
+  return err
+ }
+ if rows == 0 {
+  return ErrAccountNotFound
+ }
+ return nil
+}
+
+func (s *AccountStore) DisableAccount(ctx context.Context, accountID string) error {
+ return s.changeAccountStatus(ctx, accountID, "disabled")
+}
+
+func (s *AccountStore) DeleteAccount(ctx context.Context, accountID string) error {
+ return s.changeAccountStatus(ctx, accountID, "deleted")
+}
+
+func (s *AccountStore) changeAccountStatus(ctx context.Context, accountID, status string) error {
+ tx, err := s.db.BeginTx(ctx, nil)
+ if err != nil {
+  return fmt.Errorf("begin account status change: %w", err)
+ }
+ defer tx.Rollback()
+ result, err := tx.ExecContext(ctx,
+  "UPDATE accounts SET status = ?, updated_at = ? WHERE id = ? AND status != 'deleted'",
+  status, s.now().UTC().Unix(), accountID)
+ if err != nil {
+  return fmt.Errorf("change account status: %w", err)
+ }
+ rows, err := result.RowsAffected()
+ if err != nil {
+  return err
+ }
+ if rows == 0 {
+  return ErrAccountNotFound
+ }
+ _, err = tx.ExecContext(ctx,
+  "UPDATE sessions SET revoked_at = ? WHERE account_id = ? AND revoked_at IS NULL",
+  s.now().UTC().Unix(), accountID)
+ if err != nil {
+  return fmt.Errorf("revoke account sessions: %w", err)
+ }
+ if err := tx.Commit(); err != nil {
+  return fmt.Errorf("commit account status change: %w", err)
+ }
+ return nil
+}
