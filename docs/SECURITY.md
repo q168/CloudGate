@@ -24,3 +24,8 @@ A browser portal cannot obtain blanket access to a phone's photo library from a 
 The login verifier remains Argon2id. A separate AES-256-GCM ciphertext is maintained only to support the explicitly requested local superadmin password-view function. The key is generated on first startup and stored at `/etc/cloudgate/password.key`; it is deliberately outside the user-data mount. Back up this key separately and protect it as a root-only secret. Losing the key does not prevent Argon2id login, but makes existing password copies unrecoverable. A full compromise of the router can expose both the database and key.
 
 - Account closure is a request-and-review workflow. A user request only creates a pending marker; it never deletes the account or files. Only an administrator may approve or reject. Approval disables login and revokes sessions but retains all account and user data; rejection leaves the account active. Both decisions are audited.
+
+
+## Authentication resource controls
+
+Registration and login are protected by bounded process-local fixed-window counters. Registration is capped at five requests per socket source IP per hour. Login is capped at ten requests per source IP and eight attempts per phone per ten minutes. Forwarded IP headers are ignored because no trusted proxy is configured. Argon2 work is additionally limited to two concurrent operations to constrain memory pressure on the 512 MiB target router. These are per-process controls, not distributed limits, and reset on restart.
