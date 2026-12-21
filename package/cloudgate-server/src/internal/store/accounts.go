@@ -44,6 +44,7 @@ type Session struct {
  Token string
  AccountID string
  ExpiresAt time.Time
+ ForcePasswordChange bool
 }
 
 // AccountStore owns account registration, password authentication and
@@ -148,7 +149,8 @@ func (s *AccountStore) Login(ctx context.Context, phone, password string) (Sessi
   return Session{}, ErrAuthenticationFailed
  }
  var id, passwordHash, status string
- err := s.db.QueryRowContext(ctx, "SELECT id, password_hash, status FROM accounts WHERE phone = ?", phone).Scan(&id, &passwordHash, &status)
+ var forceChange int
+ err := s.db.QueryRowContext(ctx, "SELECT id, password_hash, status, force_password_change FROM accounts WHERE phone = ?", phone).Scan(&id, &passwordHash, &status, &forceChange)
  if err != nil {
   if errors.Is(err, sql.ErrNoRows) {
    _ = account.VerifyPassword(password, s.dummyHash)
@@ -173,7 +175,7 @@ func (s *AccountStore) Login(ctx context.Context, phone, password string) (Sessi
  if err != nil {
   return Session{}, fmt.Errorf("create account session: %w", err)
  }
- return Session{Token: token, AccountID: id, ExpiresAt: expires}, nil
+ return Session{Token: token, AccountID: id, ExpiresAt: expires, ForcePasswordChange: forceChange == 1}, nil
 }
 
 func (s *AccountStore) AuthenticateSession(ctx context.Context, token string) (Account, error) {
