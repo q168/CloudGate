@@ -1,0 +1,93 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/q168/CloudGate/cloudgate-server/internal/store"
+)
+
+type AdminAPI struct { Accounts *store.AccountStore }
+type actorContextKey struct{}
+
+func (api AdminAPI) Handler() http.Handler {
+	mux:=http.NewServeMux()
+	mux.Handle("GET /admin/accounts",api.requireAdmin(http.HandlerFunc(api.listAccounts)))
+	mux.Handle("POST /admin/accounts/{id}/password",api.requireAdmin(http.HandlerFunc(api.setPassword)))
+	mux.Handle("GET /admin/audit",api.requireAdmin(http.HandlerFunc(api.listAudit)))
+	return mux
+}
+
+func (api AdminAPI) requireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
+		if api.Accounts==nil { http.Error(w,"service unavailable",http.StatusServiceUnavailable); return }
+		header:=r.Header.Get("Authorization")
+		if !strings.HasPrefix(header,"Bearer ") { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+		token:=strings.TrimSpace(strings.TrimPrefix(header,"Bearer "))
+		actor,err:=api.Accounts.AuthenticateSession(r.Context(),token)
+		if err!=nil { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+		role,err:=api.Accounts.Role(r.Context(),actor.ID)
+		if err!=nil { http.Error(w,"internal error",http.StatusInternalServerError); return }
+		if role!="admin" && role!="superadmin" { http.Error(w,"forbidden",http.StatusForbidden); return }
+		ctx:=context.WithValue(r.Context(),actorContextKey{},actor.ID)
+		next.ServeHTTP(w,r.WithContext(ctx))
+	})
+}
+
+func pageValue(raw string, fallback, max int) (int,error) {
+	if raw=="" { return fallback,nil }
+	value,err:=strconv.Atoi(raw)
+	if err!=nil || value<0 || value>max { return 0,errors.New("invalid pagination") }
+	return value,nil
+}
+
+func (api AdminAPI) listAccounts(w http.ResponseWriter,r *http.Request) {
+	limit,err:=pageValue(r.URL.Query().Get("limit"),50,200)
+	if err!=nil || limit==0 { http.Error(w,"invalid limit",http.StatusBadRequest); return }
+	offset,err:=pageValue(r.URL.Query().Get("offset"),0,1000000)
+	if err!=nil { http.Error(w,"invalid offset",http.StatusBadRequest); return }
+	items,err:=api.Accounts.ListAccounts(r.Context(),limit,offset)
+	if err!=nil { http.Error(w,"internal error",http.StatusInternalServerError); return }
+	writeJSON(w,http.StatusOK,map[string]any{"accounts":items})
+}
+
+func (api AdminAPI) setPassword(w http.ResponseWriter,r *http.Request) {
+	var request struct {
+		Password string `json:"password"`
+		ForceChange bool `json:"force_change"`
+	}
+	r.Body=http.MaxBytesReader(w,r.Body,4096)
+	decoder:=json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err:=decoder.Decode(&request);err!=nil { http.Error(w,"invalid request",http.StatusBadRequest); return }
+	if err:=decoder.Decode(&struct{}{});err==nil { http.Error(w,"invalid request",http.StatusBadRequest); return }
+	actor,_:=r.Context().Value(actorContextKey{}).(string)
+	if actor=="" { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+	if err:=api.Accounts.SetAccountPassword(r.Context(),actor,r.PathValue("id"),request.Password,request.ForceChange);err!=nil {
+		if errors.Is(err,store.ErrAccountNotFound) { http.Error(w,"account not found",http.StatusNotFound); return }
+		http.Error(w,"invalid password or operation",http.StatusBadRequest)
+		return
+	}
+	writeJSON(w,http.StatusOK,map[string]bool{"ok":true})
+}
+
+func (api AdminAPI) listAudit(w http.ResponseWriter,r *http.Request) {
+	limit,err:=pageValue(r.URL.Query().Get("limit"),50,200)
+	if err!=nil || limit==0 { http.Error(w,"invalid limit",http.StatusBadRequest); return }
+	offset,err:=pageValue(r.URL.Query().Get("offset"),0,1000000)
+	if err!=nil { http.Error(w,"invalid offset",http.StatusBadRequest); return }
+	items,err:=api.Accounts.ListAudit(r.Context(),limit,offset)
+	if err!=nil { http.Error(w,"internal error",http.StatusInternalServerError); return }
+	writeJSON(w,http.StatusOK,map[string]any{"events":items})
+}
+
+func writeJSON(w http.ResponseWriter,status int,value any) {
+	w.Header().Set("Content-Type","application/json; charset=utf-8")
+	w.Header().Set("Cache-Control","no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
