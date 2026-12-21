@@ -38,6 +38,7 @@ type Account struct {
  QuotaBytes int64
  UsedBytes int64
  CreatedAt time.Time
+ ForcePasswordChange bool
 }
 
 type Session struct {
@@ -187,9 +188,10 @@ func (s *AccountStore) AuthenticateSession(ctx context.Context, token string) (A
  now := s.now().UTC().Unix()
  var result Account
  var createdAt int64
+ var forceChange int
  err = s.db.QueryRowContext(ctx,
-  "SELECT a.id, a.phone, a.status, a.quota_bytes, a.used_bytes, a.created_at FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND a.status = 'active'",
-  hash[:], now).Scan(&result.ID, &result.Phone, &result.Status, &result.QuotaBytes, &result.UsedBytes, &createdAt)
+  "SELECT a.id, a.phone, a.status, a.quota_bytes, a.used_bytes, a.created_at, a.force_password_change FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND a.status = 'active'",
+  hash[:], now).Scan(&result.ID, &result.Phone, &result.Status, &result.QuotaBytes, &result.UsedBytes, &createdAt, &forceChange)
  if err != nil {
   if errors.Is(err, sql.ErrNoRows) {
    return Account{}, ErrInvalidSession
@@ -197,6 +199,7 @@ func (s *AccountStore) AuthenticateSession(ctx context.Context, token string) (A
   return Account{}, fmt.Errorf("authenticate session: %w", err)
  }
  result.CreatedAt = time.Unix(createdAt, 0).UTC()
+ result.ForcePasswordChange = forceChange == 1
  return result, nil
 }
 
