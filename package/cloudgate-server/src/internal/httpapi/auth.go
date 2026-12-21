@@ -19,6 +19,7 @@ func (api AuthAPI) limiter() *rateLimiter { if api.Limiter != nil { return api.L
 // Only RemoteAddr is trusted. Forwarded headers are ignored until a trusted proxy is configured.
 func clientIP(r *http.Request) string { host,_,err:=net.SplitHostPort(r.RemoteAddr); if err==nil{return host}; if net.ParseIP(r.RemoteAddr)!=nil{return r.RemoteAddr}; return "unknown" }
 func (api AuthAPI) Handler() http.Handler {
+ if api.Limiter == nil { api.Limiter = NewRateLimiter(4096) }
  mux:=http.NewServeMux()
  mux.HandleFunc("POST /auth/register",api.register)
  mux.HandleFunc("POST /auth/login",api.login)
