@@ -72,3 +72,26 @@ func TestValidateConsents(t *testing.T) {
 		t.Fatal("unknown consent was accepted")
 	}
 }
+
+func TestNewUserID(t *testing.T) {
+	first, err := NewUserID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewUserID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != 36 || first[8] != '-' || first[13] != '-' || first[18] != '-' || first[23] != '-' {
+		t.Fatalf("invalid UUID layout: %q", first)
+	}
+	if first[14] != '4' {
+		t.Fatalf("UUID version = %q, want 4", first[14])
+	}
+	if first[19] != '8' && first[19] != '9' && first[19] != 'a' && first[19] != 'b' {
+		t.Fatalf("UUID variant nibble = %q, want RFC 4122 variant", first[19])
+	}
+	if first == second {
+		t.Fatal("generated duplicate user UUID")
+	}
+}
