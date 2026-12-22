@@ -65,8 +65,10 @@ func TestFileAPIUploadListDownloadDeleteAndQuota(t *testing.T) {
 	}
 	upload := callFileAPI(handler, http.MethodPut, "/files/photo.jpg", token, "hello")
 	if upload.Code != http.StatusCreated { t.Fatalf("upload status=%d body=%s", upload.Code, upload.Body.String()) }
+	duplicate := callFileAPI(handler, http.MethodPut, "/files/photo.jpg", token, "again")
+	if duplicate.Code != http.StatusConflict { t.Fatalf("duplicate upload status=%d", duplicate.Code) }
 	list := callFileAPI(handler, http.MethodGet, "/files", token, "")
-	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), "photo.jpg") {
+	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), "photo.jpg") || !strings.Contains(list.Body.String(), `"quota_bytes":64`) || !strings.Contains(list.Body.String(), `"used_bytes":5`) {
 		t.Fatalf("list status=%d body=%s", list.Code, list.Body.String())
 	}
 	download := callFileAPI(handler, http.MethodGet, "/files/photo.jpg", token, "")
