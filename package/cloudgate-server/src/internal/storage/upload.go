@@ -47,11 +47,30 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 	if err := reserve(n); err != nil { return n, err }
 	target := filepath.Join(dir, name)
 	if err := os.Link(tmpName, target); err != nil {
-		var releaseErr error
-		releaseErr = release(n)
-		if errors.Is(err, os.ErrExist) { return n, ErrFileExists }
+		releaseErr := release(n)
+		if errors.Is(err, os.ErrExist) {
+			if releaseErr != nil { return n, fmt.Errorf("file already exists and quota rollback failed: %w", releaseErr) }
+			return n, ErrFileExists
+		}
 		if releaseErr != nil { return n, fmt.Errorf("publish upload failed (%v) and quota rollback failed: %w", err, releaseErr) }
 		return n, fmt.Errorf("publish upload: %w", err)
+	}
+	if err := syncDirectory(dir); err != nil {
+		// Roll back the published name. Release quota only when both removal
+		// and its directory sync succeed; otherwise retain the charge.
+		removeErr := os.Remove(target)
+		if removeErr == nil {
+			if syncErr := syncDirectory(dir); syncErr == nil {
+				if releaseErr := release(n); releaseErr != nil {
+					return n, fmt.Errorf("directory sync failed (%v); upload rollback quota release failed: %w", err, releaseErr)
+				}
+			} else {
+				return n, fmt.Errorf("directory sync failed (%v); upload rollback sync failed: %w", err, syncErr)
+			}
+		} else {
+			return n, fmt.Errorf("directory sync failed (%v); published upload could not be removed: %w", err, removeErr)
+		}
+		return n, fmt.Errorf("sync published upload: %w", err)
 	}
 	return n, nil
 }
