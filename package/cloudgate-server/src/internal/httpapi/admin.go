@@ -19,6 +19,7 @@ func (api AdminAPI) Handler() http.Handler {
 	mux:=http.NewServeMux()
 	mux.Handle("GET /admin/accounts",api.requireAdmin(http.HandlerFunc(api.listAccounts)))
 	mux.Handle("POST /admin/accounts/{id}/password",api.requireAdmin(http.HandlerFunc(api.setPassword)))
+	mux.Handle("PUT /admin/accounts/{id}/quota",api.requireAdmin(http.HandlerFunc(api.setQuota)))
 	mux.Handle("GET /admin/accounts/{id}/password",api.requireAdmin(http.HandlerFunc(api.revealPassword)))
 	mux.Handle("GET /admin/audit",api.requireAdmin(http.HandlerFunc(api.listAudit)))
 	mux.Handle("GET /admin/closures",api.requireAdmin(http.HandlerFunc(api.listClosures)))
@@ -79,6 +80,23 @@ func (api AdminAPI) setPassword(w http.ResponseWriter,r *http.Request) {
 		return
 	}
 	writeJSON(w,http.StatusOK,map[string]bool{"ok":true})
+}
+
+func (api AdminAPI) setQuota(w http.ResponseWriter, r *http.Request) {
+	var request struct { QuotaBytes int64 `json:"quota_bytes"` }
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil { http.Error(w, "invalid request", http.StatusBadRequest); return }
+	if err := decoder.Decode(&struct{}{}); err != io.EOF { http.Error(w, "invalid request", http.StatusBadRequest); return }
+	actor, _ := r.Context().Value(actorContextKey{}).(string)
+	if actor == "" { http.Error(w, "unauthorized", http.StatusUnauthorized); return }
+	if err := api.Accounts.SetAccountQuota(r.Context(), actor, r.PathValue("id"), request.QuotaBytes); err != nil {
+		if errors.Is(err, store.ErrAccountNotFound) { http.Error(w, "account not found", http.StatusNotFound); return }
+		http.Error(w, "invalid quota or operation", http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (api AdminAPI) revealPassword(w http.ResponseWriter,r *http.Request) {
