@@ -55,8 +55,9 @@ func List() map[string]map[string]any {
 		"login":           {"phone": "string", "password": "string"},
 		"logout":          {"token": "string"},
 		"accounts":        {"token": "string", "limit": 32, "offset": 32},
-		"quota_set":       {"token": "string", "account_id": "string", "quota_bytes": 32},
+		"quota_set":       {"token": "string", "account_id": "string", "quota_bytes": 64},
 		"password_reset":  {"token": "string", "account_id": "string", "password": "string", "force_change": true},
+		"password_change": {"token": "string", "password": "string"},
 		"closures":        {"token": "string"},
 		"closure_review":  {"token": "string", "request_id": "string", "decision": "string"},
 		"audit":           {"token": "string", "limit": 32, "offset": 32},
@@ -94,6 +95,11 @@ type passwordResetArgs struct {
 	AccountID string `json:"account_id"`
 	Password string `json:"password"`
 	ForceChange bool `json:"force_change"`
+}
+
+type passwordChangeArgs struct {
+	Token string `json:"token"`
+	Password string `json:"password"`
 }
 type closureReviewArgs struct {
 	Token string `json:"token"`
@@ -162,6 +168,13 @@ func (b *Bridge) Call(ctx context.Context, method string, input io.Reader) (json
 			return nil, errors.New("invalid quota request")
 		}
 		return b.request(ctx, http.MethodPut, "/admin/accounts/"+args.AccountID+"/quota", args.Token, map[string]int64{"quota_bytes": args.QuotaBytes})
+	case "password_change":
+		var args passwordChangeArgs
+		if err := decodeInput(input, &args); err != nil { return nil, err }
+		if !validToken(args.Token) || args.Password == "" || len(args.Password) > 1024 {
+			return nil, errors.New("invalid password change request")
+		}
+		return b.request(ctx, http.MethodPost, "/auth/password", args.Token, map[string]string{"password": args.Password})
 	case "password_reset":
 		var args passwordResetArgs
 		if err := decodeInput(input, &args); err != nil { return nil, err }
