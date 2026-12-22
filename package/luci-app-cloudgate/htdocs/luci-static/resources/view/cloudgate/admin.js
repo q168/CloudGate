@@ -190,7 +190,8 @@ return view.extend({
 				addNavigation();
 				var table = E('table', { 'class': 'table' }, [ E('tr', { 'class': 'tr table-titles' }, [
 					E('th', { 'class': 'th' }, _('Request')),
-					E('th', { 'class': 'th' }, _('Account')),
+					E('th', { 'class': 'th' }, _('Phone / account')),
+					E('th', { 'class': 'th' }, _('Requested (UTC)')),
 					E('th', { 'class': 'th' }, _('Status')),
 					E('th', { 'class': 'th' }, _('Actions'))
 				]) ]);
@@ -208,7 +209,8 @@ return view.extend({
 					}
 					table.appendChild(E('tr', { 'class': 'tr' }, [
 						E('td', { 'class': 'td' }, item.id || ''),
-						E('td', { 'class': 'td' }, item.account_id || ''),
+						E('td', { 'class': 'td' }, (item.phone || '') + ' / ' + (item.account_id || '')),
+						E('td', { 'class': 'td' }, item.requested_at || ''),
 						E('td', { 'class': 'td' }, item.status || ''),
 						E('td', { 'class': 'td' }, actions)
 					]));
