@@ -172,14 +172,14 @@ func (b *Bridge) Call(ctx context.Context, method string, input io.Reader) (json
 	case "password_change":
 		var args passwordChangeArgs
 		if err := decodeInput(input, &args); err != nil { return nil, err }
-		if !validToken(args.Token) || args.Password == "" || len(args.Password) > 1024 {
+		if !validToken(args.Token) || !validPassword(args.Password) {
 			return nil, errors.New("invalid password change request")
 		}
 		return b.request(ctx, http.MethodPost, "/auth/password", args.Token, map[string]string{"password": args.Password})
 	case "password_reset":
 		var args passwordResetArgs
 		if err := decodeInput(input, &args); err != nil { return nil, err }
-		if !validToken(args.Token) || !validID(args.AccountID) || args.Password == "" || len(args.Password) > 1024 {
+		if !validToken(args.Token) || !validID(args.AccountID) || !validPassword(args.Password) {
 			return nil, errors.New("invalid password reset request")
 		}
 		return b.request(ctx, http.MethodPost, "/admin/accounts/"+args.AccountID+"/password", args.Token, map[string]any{"password": args.Password, "force_change": args.ForceChange})
