@@ -32,7 +32,7 @@
 - [x] Add administrator account listing, password reset, audited superadmin password reveal, and audit-list store operations.
 - [x] Add bearer-session login/logout, self-service password change, and server-side administrator authorization for admin endpoints.
 - [x] Add consent-aware registration HTTP endpoint; server controls the three consent document versions.
-- [x] Add bounded process-local registration/login throttling (registration: 5 per source IP per hour; login: 10 per source IP and 8 per phone per 10 minutes).
+- [x] Add bounded process-local registration/login throttling.
 - [x] Add account-closure request/review workflow; approval disables login and revokes sessions without deleting account or data.
 - [x] Add administrator quota and role changes with audit records; protect the last active superadmin from demotion.
 - [x] Cap concurrent Argon2 registration/login operations at two to bound memory pressure on the router.
@@ -55,10 +55,11 @@
 ### M5 — LuCI administration
 - [x] Initial read-only service status page and restricted rpcd ACL.
 - [x] Restrict backend admin API routes to authenticated administrators; password reveal and role changes are superadmin-only.
-- [x] Specify the fixed-route administrator RPC bridge trust model and HTTPS gate.
-- [x] Implement the Go rpcd helper's fixed-route method allowlist for login/logout, forced self-service password change, account listing, quota, password reset/reveal, closure review, audit, and role changes; keep it out of the LuCI ACL.
-- [ ] Run bridge and backend Go tests; cross-compile with the pinned RAX3000M toolchain; verify rpcd discovery, ACL isolation, and HTTPS enforcement before exposing it.
-- [ ] Build user management, quota, closure review, and audit views.
+- [x] Specify fixed-route bridge trust model and HTTPS gate.
+- [x] Implement Go rpcd helper fixed-route methods; keep it out of the LuCI ACL.
+- [x] Add a gated first admin view: HTTPS-only login, in-memory session token, forced password change, account list, quota update, password reset, logout.
+- [ ] Run bridge and backend Go tests; cross-compile with pinned RAX3000M toolchain; verify rpcd discovery, ACL isolation, HTTPS enforcement, and browser UI before exposing the ACL.
+- [ ] Add closure review, audit, and superadmin role/password-view screens.
 - [ ] Add storage health, Wi-Fi policy, and consent-version management views.
 
 ### M6 — Release
