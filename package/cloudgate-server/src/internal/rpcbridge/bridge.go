@@ -46,8 +46,8 @@ func New() *Bridge {
 	}
 }
 
-// NewForTest injects a local test server. Production callers must use New.
-func NewForTest(origin string, client *http.Client) *Bridge {
+// newForTest injects a local test server. Production callers must use New.
+func newForTest(origin string, client *http.Client) *Bridge {
 	return &Bridge{origin: origin, client: client}
 }
 
@@ -129,7 +129,16 @@ func (b *Bridge) Call(ctx context.Context, method string, input io.Reader) (json
 }
 
 func validToken(token string) bool {
-	return token != "" && len(token) <= 512 && !strings.ContainsAny(token, "\r\n\x00")
+	if token == "" || len(token) > 512 {
+		return false
+	}
+	for _, ch := range token {
+		if !((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+			(ch >= '0' && ch <= '9') || ch == '-' || ch == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 func (b *Bridge) request(ctx context.Context, method, path, token string, payload any) (json.RawMessage, error) {
