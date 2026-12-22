@@ -1,0 +1,169 @@
+// Package storage implements the filesystem boundary for per-account files.
+// Account IDs, not user-controlled paths, determine directory names.
+package storage
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+)
+
+var (
+	ErrInvalidAccountID = errors.New("invalid account ID")
+	ErrInvalidFileName  = errors.New("invalid file name")
+	ErrFileExists       = errors.New("file already exists")
+	uuidPattern         = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+)
+
+// Store roots all user files beneath a pre-existing private persistent mount.
+// The caller must verify the mount before constructing a Store.
+type Store struct {
+	root string
+}
+
+func New(root string) (*Store, error) {
+	if !filepath.IsAbs(root) || filepath.Clean(root) != root {
+		return nil, errors.New("storage root must be an absolute, clean path")
+	}
+	info, err := os.Lstat(root)
+	if err != nil {
+		return nil, fmt.Errorf("inspect storage root: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return nil, errors.New("storage root must be a real directory")
+	}
+	if info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("storage root must be private (0700 or stricter)")
+	}
+	return &Store{root: root}, nil
+}
+
+func validName(name string) bool {
+	if name == "" || name == "." || name == ".." || strings.TrimSpace(name) != name {
+		return false
+	}
+	if strings.ContainsAny(name, "/\\\\\x00") || filepath.Base(name) != name || filepath.Clean(name) != name {
+		return false
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Store) userDir(accountID string, create bool) (string, error) {
+	if !uuidPattern.MatchString(accountID) {
+		return "", ErrInvalidAccountID
+	}
+	dir := filepath.Join(s.root, accountID)
+	if create {
+		if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+			return "", fmt.Errorf("create account storage directory: %w", err)
+		}
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return "", err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return "", errors.New("account storage path is not a private real directory")
+	}
+	return dir, nil
+}
+
+// CreateFile creates a new regular file without following symlinks or
+// overwriting an existing name. Callers must reserve quota before invoking it
+// and release that reservation if this method returns an error.
+func (s *Store) CreateFile(accountID, name string, src io.Reader) (int64, error) {
+	if !validName(name) {
+		return 0, ErrInvalidFileName
+	}
+	if src == nil {
+		return 0, errors.New("file source is required")
+	}
+	dir, err := s.userDir(accountID, true)
+	if err != nil {
+		return 0, err
+	}
+	path := filepath.Join(dir, name)
+	fd, err := syscall.Open(path, syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0600)
+	if err != nil {
+		if errors.Is(err, syscall.EEXIST) {
+			return 0, ErrFileExists
+		}
+		return 0, fmt.Errorf("create account file: %w", err)
+	}
+	file := os.NewFile(uintptr(fd), path)
+	n, copyErr := io.Copy(file, src)
+	if copyErr == nil {
+		copyErr = file.Sync()
+	}
+	closeErr := file.Close()
+	if copyErr != nil || closeErr != nil {
+		_ = os.Remove(path)
+		if copyErr != nil {
+			return n, fmt.Errorf("write account file: %w", copyErr)
+		}
+		return n, fmt.Errorf("close account file: %w", closeErr)
+	}
+	return n, nil
+}
+
+// OpenFile opens only regular files and refuses to follow a final-component
+// symlink. The account directory is private and never derived from user input
+// other than a validated UUID.
+func (s *Store) OpenFile(accountID, name string) (*os.File, error) {
+	if !validName(name) {
+		return nil, ErrInvalidFileName
+	}
+	dir, err := s.userDir(accountID, false)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(dir, name)
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, fmt.Errorf("open account file: %w", err)
+	}
+	file := os.NewFile(uintptr(fd), path)
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		_ = file.Close()
+		if err != nil {
+			return nil, fmt.Errorf("inspect account file: %w", err)
+		}
+		return nil, errors.New("account file is not a regular file")
+	}
+	return file, nil
+}
+
+// DeleteFile removes a regular file from the specified account directory.
+// It refuses symlinks and never accepts directory components in the name.
+func (s *Store) DeleteFile(accountID, name string) error {
+	if !validName(name) {
+		return ErrInvalidFileName
+	}
+	dir, err := s.userDir(accountID, false)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(dir, name)
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return errors.New("refusing to delete a non-regular account file")
+	}
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("delete account file: %w", err)
+	}
+	return nil
+}
