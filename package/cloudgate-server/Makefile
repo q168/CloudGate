@@ -21,8 +21,10 @@ define Package/cloudgate-server
 endef
 
 define Package/cloudgate-server/description
- CloudGate backend foundation with account primitives and SQLite persistence.
- Public HTTP APIs, portal integration, and file storage are not yet enabled.
+ CloudGate backend service with account authentication, administrator APIs,
+ consent enforcement, quota accounting, and isolated per-account file storage.
+ The HTTP listener is loopback-only by default; expose management access only
+ through an authenticated and TLS-protected trusted management interface.
 endef
 
 define Build/Prepare
