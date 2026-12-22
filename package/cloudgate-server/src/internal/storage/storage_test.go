@@ -124,3 +124,53 @@ func TestRemoveFileReturnsExactSize(t *testing.T) {
 		t.Fatal("file still exists after removal")
 	}
 }
+
+func TestCleanupStagedUploadsRemovesOnlyRegularStagingFiles(t *testing.T) {
+	s := newTestStore(t)
+	accountDir := filepath.Join(s.root, testAccountA)
+	if err := os.Mkdir(accountDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(accountDir, ".upload-abandoned")
+	if err := os.WriteFile(stale, []byte("partial"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(accountDir, "photo.jpg")
+	if err := os.WriteFile(keep, []byte("user data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(accountDir, ".upload-link")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	// A similarly named directory is not a staging file and must be preserved.
+	stagingDir := filepath.Join(accountDir, ".upload-directory")
+	if err := os.Mkdir(stagingDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Invalid account directory names are outside the storage namespace.
+	invalidDir := filepath.Join(s.root, "not-an-account")
+	if err := os.Mkdir(invalidDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(invalidDir, ".upload-orphan"), []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := s.CleanupStagedUploads()
+	if err != nil || removed != 1 {
+		t.Fatalf("cleanup = %d, %v; want 1 removal", removed, err)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("stale staging file remains: %v", err)
+	}
+	for _, path := range []string{keep, link, stagingDir, filepath.Join(invalidDir, ".upload-orphan")} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Fatalf("cleanup unexpectedly removed %q: %v", path, err)
+		}
+	}
+}
