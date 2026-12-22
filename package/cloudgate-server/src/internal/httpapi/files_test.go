@@ -15,7 +15,7 @@ import (
 	"github.com/q168/CloudGate/cloudgate-server/internal/store"
 )
 
-func newFileAPITest(t *testing.T) (*FileAPI, string, string, func()) {
+func newFileAPITest(t *testing.T) (*FileAPI, string, string, string, func()) {
 	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
@@ -44,7 +44,7 @@ func newFileAPITest(t *testing.T) (*FileAPI, string, string, func()) {
 	files, err := storage.New(dataRoot)
 	if err != nil { t.Fatal(err) }
 	api := &FileAPI{Accounts: accounts, Files: files, MaxUploadBytes: 16}
-	return api, session1.Token, session2.Token, func() { _ = db.Close() }
+	return api, session1.Token, session2.Token, first.ID, func() { _ = db.Close() }
 }
 
 func callFileAPI(handler http.Handler, method, path, token, body string) *httptest.ResponseRecorder {
@@ -56,7 +56,7 @@ func callFileAPI(handler http.Handler, method, path, token, body string) *httpte
 }
 
 func TestFileAPIUploadListDownloadDeleteAndQuota(t *testing.T) {
-	api, token, _, cleanup := newFileAPITest(t)
+	api, token, _, accountID, cleanup := newFileAPITest(t)
 	defer cleanup()
 	handler := api.Handler()
 
@@ -75,12 +75,17 @@ func TestFileAPIUploadListDownloadDeleteAndQuota(t *testing.T) {
 	}
 	remove := callFileAPI(handler, http.MethodDelete, "/files/photo.jpg", token, "")
 	if remove.Code != http.StatusNoContent { t.Fatalf("delete status=%d body=%s", remove.Code, remove.Body.String()) }
-	var used int64
-	if err := api.AccountsDBForTest(&used); err == nil { t.Fatal("unexpected test-only helper") }
+	accounts, err := api.Accounts.ListAccounts(context.Background(), 10, 0)
+	if err != nil { t.Fatal(err) }
+	for _, item := range accounts {
+		if item.ID == accountID && item.UsedBytes != 0 {
+			t.Fatalf("used bytes after delete = %d, want 0", item.UsedBytes)
+		}
+	}
 }
 
 func TestFileAPIDoesNotCrossAccountBoundary(t *testing.T) {
-	api, firstToken, secondToken, cleanup := newFileAPITest(t)
+	api, firstToken, secondToken, _, cleanup := newFileAPITest(t)
 	defer cleanup()
 	handler := api.Handler()
 	if got := callFileAPI(handler, http.MethodPut, "/files/private.txt", firstToken, "secret").Code; got != http.StatusCreated {
@@ -98,8 +103,14 @@ func TestFileAPIRejectsOversizedAndQuotaExceededUploads(t *testing.T) {
 	if got := callFileAPI(handler, http.MethodPut, "/files/large.bin", token, strings.Repeat("x", 17)).Code; got != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversized upload status = %d", got)
 	}
-	if err := api.Accounts.SetQuota(context.Background(), "123e4567-e89b-42d3-a456-426614174000", 1); err != nil {
-		// The deliberately unrelated ID must not change either test account.
-		t.Fatal(err)
+	// The first account starts with an empty drive; a one-byte quota must
+	// reject this five-byte upload without publishing a partial file.
+	if err := api.Accounts.SetQuota(context.Background(), accountID, 1); err != nil { t.Fatal(err) }
+	if got := callFileAPI(handler, http.MethodPut, "/files/quota.bin", token, "12345").Code; got != http.StatusInsufficientStorage {
+		t.Fatalf("quota-exceeded upload status = %d", got)
+	}
+	list := callFileAPI(handler, http.MethodGet, "/files", token, "")
+	if strings.Contains(list.Body.String(), "quota.bin") {
+		t.Fatalf("quota-denied file was published: %s", list.Body.String())
 	}
 }
