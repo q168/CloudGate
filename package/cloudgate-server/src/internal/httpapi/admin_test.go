@@ -64,3 +64,20 @@ func TestAdminAPIRoleAuthorizationAndLastSuperadminConflict(t *testing.T) {
 		t.Fatalf("last superadmin demotion status=%d body=%s, want 409", rec.Code, rec.Body.String())
 	}
 }
+
+func TestAdminMeReturnsAuthenticatedRole(t *testing.T) {
+	handler, superToken, adminToken, superID, cleanup := newAdminAPITest(t)
+	defer cleanup()
+
+	if got := callAdminAPI(handler, http.MethodGet, "/admin/me", "", "").Code; got != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated identity status=%d, want 401", got)
+	}
+	rec := callAdminAPI(handler, http.MethodGet, "/admin/me", superToken, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), superID) || !strings.Contains(rec.Body.String(), "superadmin") {
+		t.Fatalf("superadmin identity response status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = callAdminAPI(handler, http.MethodGet, "/admin/me", adminToken, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "admin") {
+		t.Fatalf("admin identity response status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
