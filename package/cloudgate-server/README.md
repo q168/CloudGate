@@ -10,13 +10,13 @@ Implemented in the current development branch:
 - Administrator account listing, password reset, session revocation, audit listing, and superadmin-only password viewing.
 - Password-view copies are AES-256-GCM encrypted; the key is stored at `/etc/cloudgate/password.key` with restrictive permissions, outside the user-data mount.
 - One-time superadmin bootstrap using `-bootstrap-admin-phone`; the generated temporary password is printed once and must be changed after first login.
+- Atomic storage quota reservation/release primitives. A zero quota disables storage; concurrent reservations cannot exceed the configured positive quota.
 
-The listener defaults to `127.0.0.1:9080`. The current service has consent-aware registration, bounded process-local login/registration throttling and a two-slot Argon2 concurrency cap, but no HTTPS ingress, file API, openNDS FAS adapter, or LuCI screens. Do not expose it to guest networks or use credential endpoints without a trusted HTTPS layer.
+The listener defaults to `127.0.0.1:9080`. The current service has consent-aware registration, bounded process-local login/registration throttling and a two-slot Argon2 concurrency cap, but no HTTPS ingress, user file upload/download API, openNDS FAS adapter, or LuCI screens. Quota primitives are not yet wired to file operations, so they do not by themselves constitute a usable cloud-drive API. Do not expose it to guest networks or use credential endpoints without a trusted HTTPS layer.
 
 The Go tests have been authored but have not yet been run in the current environment because dependency downloads were unavailable. No target IPK or RAX3000M hardware validation is claimed.
 
 - Account closure is approval-gated: user requests are marked pending only; administrator approval disables the account and revokes sessions without deleting the account or user data. Rejections are recorded and leave the account active.
-
 
 ## Registration API
 
