@@ -61,7 +61,7 @@
 - [x] Add authenticated current-admin identity lookup and superadmin-only role-grant/password-reveal controls; password reveal is confirmed in the UI and audited by the backend.
 - [x] Add closure review and security-audit screens.
 - [ ] Run bridge and backend Go tests; cross-compile with pinned RAX3000M toolchain; verify rpcd discovery, ACL isolation, HTTPS enforcement, and browser UI before exposing the ACL.
-- [ ] Add role revocation/demotion UI with explicit safeguards (backend currently supports granting admin/superadmin and protects the last active superadmin).
+- [x] Add role revocation UI with explicit confirmation; backend deletes only the role assignment, audits the change, and protects the last active superadmin.
 - [ ] Add storage health, Wi-Fi policy, and consent-version management views.
 
 ### M6 — Release
