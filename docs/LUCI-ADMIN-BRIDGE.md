@@ -42,6 +42,7 @@ The helper rejects unknown methods and JSON fields, caps input at 8 KiB and outp
 |---|---|---|
 | `login` | `POST /auth/login` | unauthenticated, HTTPS page only |
 | `logout` | `POST /auth/logout` | valid session |
+| `password_change` | `POST /auth/password` | valid session; permits forced initial password change |
 | `accounts` | `GET /admin/accounts` | admin or superadmin |
 | `quota_set` | `PUT /admin/accounts/{id}/quota` | admin or superadmin |
 | `password_reset` | `POST /admin/accounts/{id}/password` | admin or superadmin |
@@ -55,4 +56,4 @@ All listed administrator operations are now routed by the helper, but authorizat
 
 ## Implementation gate
 
-Upstream rpcd source confirms the exec-plugin contract: `list` advertises a JSON method signature, while `call <method>` receives JSON on stdin and returns a JSON object on stdout. The OpenWrt Go package recipe supports multiple build targets, and the helper is now included as a second target. Still pending: compile the package with the exact pinned RAX3000M firmware toolchain; run the bridge tests; verify rpcd plugin discovery and ACL behavior on-device; validate HTTPS enforcement in the LuCI login UI; and complete the remaining administrator methods. Until those checks pass, keep the existing read-only status ACL unchanged and do not expose the helper to browser users.
+Upstream rpcd source confirms the exec-plugin contract: `list` advertises a JSON method signature, while `call <method>` receives JSON on stdin and returns a JSON object on stdout. The OpenWrt Go package recipe supports multiple build targets, and the helper is now included as a second target. Still pending: compile the package with the exact pinned RAX3000M firmware toolchain; run bridge and backend tests; verify rpcd plugin discovery and ACL behavior on-device; build the LuCI login/admin screens with HTTPS enforcement and in-memory token handling; and complete end-to-end verification. Until those checks pass, keep the existing read-only status ACL unchanged and do not expose the helper to browser users.
