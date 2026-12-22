@@ -19,7 +19,7 @@ return view.extend({
 		];
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, _('CloudGate')),
-			E('p', {}, _('Read-only service status. Guest networks cannot access the administrator interface.')),
+			E('p', {}, _('Read-only service status. Keep LuCI and rpcd access on the trusted management network.')),
 			E('div', { 'class': 'table' }, [
 				E('div', { 'class': 'tr table-titles' }, [
 					E('div', { 'class': 'th' }, _('Component')),
