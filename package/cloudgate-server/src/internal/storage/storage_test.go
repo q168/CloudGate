@@ -110,3 +110,17 @@ func TestNewRejectsNonPrivateRootAndSymlink(t *testing.T) {
 		t.Fatal("accepted symlink root")
 	}
 }
+
+func TestRemoveFileReturnsExactSize(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.CreateFile(testAccountA, "remove.bin", strings.NewReader("123456")); err != nil {
+		t.Fatal(err)
+	}
+	size, err := s.RemoveFile(testAccountA, "remove.bin")
+	if err != nil || size != 6 {
+		t.Fatalf("RemoveFile() = %d, %v", size, err)
+	}
+	if _, err := s.OpenFile(testAccountA, "remove.bin"); err == nil {
+		t.Fatal("file still exists after removal")
+	}
+}
