@@ -20,6 +20,20 @@ var (
 	uuidPattern         = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 )
 
+// syncDirectory makes directory-entry changes durable before quota accounting
+// is committed. The data mount is expected to be a local filesystem such as ext4.
+func syncDirectory(path string) error {
+	dir, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("open directory for sync: %w", err)
+	}
+	defer dir.Close()
+	if err := dir.Sync(); err != nil {
+		return fmt.Errorf("sync directory: %w", err)
+	}
+	return nil
+}
+
 // Store roots all user files beneath a pre-existing private persistent mount.
 // The caller must verify the mount before constructing a Store.
 type Store struct {
@@ -165,6 +179,11 @@ func (s *Store) RemoveFile(accountID, name string) (int64, error) {
 	size := info.Size()
 	if err := os.Remove(path); err != nil {
 		return 0, fmt.Errorf("delete account file: %w", err)
+	}
+	// Do not release quota until the deletion is durable. If sync fails, the
+	// caller leaves usage charged; this is conservative but cannot oversubscribe.
+	if err := syncDirectory(dir); err != nil {
+		return size, fmt.Errorf("file removed but directory sync failed: %w", err)
 	}
 	return size, nil
 }
