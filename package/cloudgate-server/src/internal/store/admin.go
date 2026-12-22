@@ -93,7 +93,12 @@ func (s *AccountStore) GrantRole(ctx context.Context, actorID, subjectID, role s
 	if err != nil { return fmt.Errorf("grant administrator role: %w", err) }
 	rows, err := result.RowsAffected()
 	if err != nil { return err }
-	if rows == 0 { return ErrAccountNotFound }
+	if rows == 0 {
+		if role != "user" { return ErrAccountNotFound }
+		var active int
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND status='active')", subjectID).Scan(&active); err != nil { return err }
+		if active != 1 { return ErrAccountNotFound }
+	}
 	if err := insertAudit(ctx, tx, actorID, subjectID, "account.role_changed", map[string]string{"role": role}, now); err != nil { return err }
 	if err := tx.Commit(); err != nil { return fmt.Errorf("commit role change: %w", err) }
 	return nil
