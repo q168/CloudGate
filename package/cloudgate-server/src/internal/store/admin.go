@@ -97,6 +97,27 @@ func (s *AccountStore) ListAccounts(ctx context.Context, limit, offset int) ([]A
 	return result,nil
 }
 
+// SetAccountQuota changes an account's storage limit and records an audit event.
+func (s *AccountStore) SetAccountQuota(ctx context.Context, actorID, subjectID string, quotaBytes int64) error {
+	if quotaBytes < 0 { return errors.New("quota cannot be negative") }
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil { return fmt.Errorf("begin quota update: %w", err) }
+	defer tx.Rollback()
+	var role string
+	err = tx.QueryRowContext(ctx, "SELECT r.role FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE r.account_id=? AND r.role IN ('admin','superadmin') AND a.status='active'", actorID).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) { return errors.New("administrator privileges required") }
+	if err != nil { return fmt.Errorf("verify administrator: %w", err) }
+	now := s.now().UTC().Unix()
+	result, err := tx.ExecContext(ctx, "UPDATE accounts SET quota_bytes=?,updated_at=? WHERE id=? AND status!='deleted'", quotaBytes, now, subjectID)
+	if err != nil { return fmt.Errorf("update account quota: %w", err) }
+	rows, err := result.RowsAffected()
+	if err != nil { return err }
+	if rows == 0 { return ErrAccountNotFound }
+	if err := insertAudit(ctx, tx, actorID, subjectID, "account.quota_changed", map[string]int64{"quota_bytes": quotaBytes}, now); err != nil { return err }
+	if err := tx.Commit(); err != nil { return fmt.Errorf("commit quota update: %w", err) }
+	return nil
+}
+
 // SetAccountPassword lets an active administrator replace a user's password.
 // The plaintext is hashed for login and separately encrypted for the local
 // superadmin password-view feature. All existing sessions are revoked atomically.
