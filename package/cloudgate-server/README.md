@@ -20,6 +20,8 @@ The storage package tests cover account isolation, traversal/name rejection, sym
 
 - Account closure is approval-gated: user requests are marked pending only; administrator approval disables the account and revokes sessions without deleting the account or user data. Rejections are recorded and leave the account active.
 
+Administrator quota management: `PUT /admin/accounts/{id}/quota` accepts `{"quota_bytes": 1073741824}` and requires an active admin or superadmin session. Quota changes and `account.quota_changed` audit records are committed in one database transaction. A quota of zero disables further storage; reducing quota below current usage does not delete existing files, but prevents additional uploads until usage is below the new limit.
+
 ## Registration API
 
 `POST /auth/register` accepts a mainland China mobile number, password, and three separate consent booleans (`wifi_terms`, `storage_terms`, `privacy_notice`). All three must be true. The server assigns the consent document version (`1`) and persists each grant independently; clients cannot submit or override the version. Registration does not verify phone ownership and does not send SMS. Registration is limited to 5 attempts per source IP per hour. Login is limited to 10 attempts per source IP and 8 attempts per phone per 10 minutes. Limits are process-local and reset on restart; forwarded headers are ignored. Registration and login share a two-slot Argon2 semaphore to cap concurrent memory-hard operations on the router. Keep the service loopback-only until trusted HTTPS ingress and deployment-specific proxy handling are implemented.
