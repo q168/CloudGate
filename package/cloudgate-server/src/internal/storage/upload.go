@@ -55,9 +55,14 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 		if releaseErr != nil { return n, fmt.Errorf("publish upload failed (%v) and quota rollback failed: %w", err, releaseErr) }
 		return n, fmt.Errorf("publish upload: %w", err)
 	}
+	// Remove the staging name before syncing the directory so a successful
+	// return leaves only the published name durably recorded.
+	if err := os.Remove(tmpName); err != nil {
+		return n, fmt.Errorf("published upload but could not remove staging name: %w", err)
+	}
 	if err := syncDirectory(dir); err != nil {
-		// Roll back the published name. Release quota only when both removal
-		// and its directory sync succeed; otherwise retain the charge.
+		// Roll back the published name. Release quota only when removal and its
+		// directory sync succeed; otherwise retain the charge conservatively.
 		removeErr := os.Remove(target)
 		if removeErr == nil {
 			if syncErr := syncDirectory(dir); syncErr == nil {
