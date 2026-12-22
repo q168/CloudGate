@@ -11,7 +11,7 @@ include $(INCLUDE_DIR)/package.mk
 include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
 GO_PKG:=github.com/q168/CloudGate/cloudgate-server
-GO_PKG_BUILD_PKG:=. ./cmd/cloudgate_admin
+GO_PKG_BUILD_PKG:=. ./cmd/cloudgate-admin
 
 define Package/cloudgate-server
   SECTION:=utils
@@ -36,7 +36,7 @@ define Package/cloudgate-server/install
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) $(GO_PKG_BUILD_BIN_DIR)/cloudgate-server $(1)/usr/bin/
 	$(INSTALL_DIR) $(1)/usr/libexec/rpcd
-	$(INSTALL_BIN) $(GO_PKG_BUILD_BIN_DIR)/cloudgate-admin $(1)/usr/libexec/rpcd/cloudgate-admin
+	$(INSTALL_BIN) $(GO_PKG_BUILD_BIN_DIR)/cloudgate-admin $(1)/usr/libexec/rpcd/cloudgate_admin
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/cloudgate-server.init $(1)/etc/init.d/cloudgate-server
 	$(INSTALL_DIR) $(1)/etc/config
