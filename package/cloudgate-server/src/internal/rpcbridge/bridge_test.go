@@ -23,14 +23,25 @@ func TestListAdvertisesOnlyImplementedMethods(t *testing.T) {
 }
 
 func TestRejectUnknownMethod(t *testing.T) {
-	_, err := NewForTest("http://127.0.0.1:1", http.DefaultClient).Call(context.Background(), "proxy", strings.NewReader(`{}`))
+	_, err := newForTest("http://127.0.0.1:1", http.DefaultClient).Call(context.Background(), "proxy", strings.NewReader(`{}`))
 	if err == nil {
 		t.Fatal("unknown method was accepted")
 	}
 }
 
+func TestRejectInvalidBearerTokenCharacters(t *testing.T) {
+	if validToken("valid_token-123") != true {
+		t.Fatal("URL-safe token rejected")
+	}
+	for _, token := range []string{"has space", "has\\ttab", "has/slash", "has+plus", "has\\nnewline"} {
+		if validToken(token) {
+			t.Fatalf("accepted invalid token %q", token)
+		}
+	}
+}
+
 func TestRejectMalformedUnknownAndOversizedInput(t *testing.T) {
-	bridge := NewForTest("http://127.0.0.1:1", http.DefaultClient)
+	bridge := newForTest("http://127.0.0.1:1", http.DefaultClient)
 	cases := []string{
 		`{"phone":"0912345678","password":"x","url":"http://example.com"}`,
 		`{"phone":`,
@@ -55,7 +66,7 @@ func TestLoginForwardsCredentialsOnlyToFixedRoute(t *testing.T) {
 		_, _ = io.WriteString(w, `{"token":"test-token","force_password_change":false}`)
 	}))
 	defer server.Close()
-	bridge := NewForTest(server.URL, server.Client())
+	bridge := newForTest(server.URL, server.Client())
 	result, err := bridge.Call(context.Background(), "login", strings.NewReader(`{"phone":"0912345678","password":"test-password"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +87,7 @@ func TestAccountsForwardsBearerAndBoundsPagination(t *testing.T) {
 		_, _ = io.WriteString(w, `{"accounts":[]}`)
 	}))
 	defer server.Close()
-	bridge := NewForTest(server.URL, server.Client())
+	bridge := newForTest(server.URL, server.Client())
 	_, err := bridge.Call(context.Background(), "accounts", strings.NewReader(`{"token":"session-token","limit":20,"offset":40}`))
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +105,7 @@ func TestBackendErrorBodyIsNotForwarded(t *testing.T) {
 		http.Error(w, "sensitive diagnostic", http.StatusUnauthorized)
 	}))
 	defer server.Close()
-	bridge := NewForTest(server.URL, server.Client())
+	bridge := newForTest(server.URL, server.Client())
 	result, err := bridge.Call(context.Background(), "logout", strings.NewReader(`{"token":"session-token"}`))
 	if err != nil {
 		t.Fatal(err)
