@@ -12,7 +12,11 @@ import (
 	"github.com/q168/CloudGate/cloudgate-server/internal/account"
 )
 
-var ErrSuperadminRequired = errors.New("superadmin privileges required")
+var (
+	ErrSuperadminRequired = errors.New("superadmin privileges required")
+	ErrAdminRequired = errors.New("administrator privileges required")
+	ErrInvalidQuota = errors.New("quota cannot be negative")
+)
 
 type AdminAccount struct {
 	Account
@@ -99,13 +103,13 @@ func (s *AccountStore) ListAccounts(ctx context.Context, limit, offset int) ([]A
 
 // SetAccountQuota changes an account's storage limit and records an audit event.
 func (s *AccountStore) SetAccountQuota(ctx context.Context, actorID, subjectID string, quotaBytes int64) error {
-	if quotaBytes < 0 { return errors.New("quota cannot be negative") }
+	if quotaBytes < 0 { return ErrInvalidQuota }
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil { return fmt.Errorf("begin quota update: %w", err) }
 	defer tx.Rollback()
 	var role string
 	err = tx.QueryRowContext(ctx, "SELECT r.role FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE r.account_id=? AND r.role IN ('admin','superadmin') AND a.status='active'", actorID).Scan(&role)
-	if errors.Is(err, sql.ErrNoRows) { return errors.New("administrator privileges required") }
+	if errors.Is(err, sql.ErrNoRows) { return ErrAdminRequired }
 	if err != nil { return fmt.Errorf("verify administrator: %w", err) }
 	now := s.now().UTC().Unix()
 	result, err := tx.ExecContext(ctx, "UPDATE accounts SET quota_bytes=?,updated_at=? WHERE id=? AND status!='deleted'", quotaBytes, now, subjectID)
