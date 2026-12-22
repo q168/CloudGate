@@ -119,3 +119,14 @@ func TestFileAPIRejectsOversizedAndQuotaExceededUploads(t *testing.T) {
 		t.Fatalf("quota-denied file was published: %s", list.Body.String())
 	}
 }
+
+func TestFileAPIRequiresActiveStorageConsent(t *testing.T) {
+	api, token, _, accountID, cleanup := newFileAPITest(t)
+	defer cleanup()
+	if err := api.Accounts.RevokeConsent(context.Background(), accountID, account.ConsentStorage); err != nil {
+		t.Fatal(err)
+	}
+	if got := callFileAPI(api.Handler(), http.MethodGet, "/files", token, "").Code; got != http.StatusForbidden {
+		t.Fatalf("revoked storage consent status = %d, want 403", got)
+	}
+}
