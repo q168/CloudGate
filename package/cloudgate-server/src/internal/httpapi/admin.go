@@ -136,6 +136,8 @@ func (api AdminAPI) setRole(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "superadmin required", http.StatusForbidden)
 		case errors.Is(err, store.ErrInvalidRole):
 			http.Error(w, "invalid role", http.StatusBadRequest)
+		case errors.Is(err, store.ErrLastSuperadmin):
+			http.Error(w, "cannot demote the last active superadmin", http.StatusConflict)
 		default:
 			http.Error(w, "internal error", http.StatusInternalServerError)
 		}
