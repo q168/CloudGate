@@ -2,9 +2,9 @@
 
 ## Current state
 
-The LuCI package exposes only the read-only `cloudgate.status` rpcd method. The Go package installs a separate `/usr/libexec/rpcd/cloudgate_admin` helper with eleven fixed methods. The helper is deliberately not added to the LuCI ACL. A first administrator view now exists in the source tree, but its menu entry depends on the not-yet-installed `luci-app-cloudgate-admin` ACL group, so it remains hidden and cannot call the helper until the later security gate is completed.
+The LuCI package exposes only the read-only `cloudgate.status` rpcd method. The Go package installs a separate `/usr/libexec/rpcd/cloudgate_admin` helper with twelve fixed methods. The helper is deliberately not added to the LuCI ACL. A first administrator view now exists in the source tree, but its menu entry depends on the not-yet-installed `luci-app-cloudgate-admin` ACL group, so it remains hidden and cannot call the helper until the later security gate is completed.
 
-The first view implements HTTPS-only login, page-memory-only bearer token handling, forced initial password change, account listing, quota updates, administrator password resets, account-closure review (with applicant phone and request time), security-audit browsing, and logout. It does not persist credentials or tokens. It is not yet an enabled or validated management interface.
+The first view implements HTTPS-only login, page-memory-only bearer token handling, forced initial password change, authenticated current-admin identity lookup, account listing, quota updates, administrator password resets, account-closure review (with applicant phone and request time), security-audit browsing, and logout. Superadmin sessions additionally see role-grant and audited password-reveal controls; ordinary admins do not see those controls. It does not persist credentials or tokens. It is not yet an enabled or validated management interface.
 
 ## Required trust model
 
@@ -23,6 +23,7 @@ The first view implements HTTPS-only login, page-memory-only bearer token handli
 | rpcd method | Backend operation |
 |---|---|
 | `login` | `POST /auth/login` |
+| `whoami` | `GET /admin/me` (returns current account ID and role) |
 | `logout` | `POST /auth/logout` |
 | `password_change` | `POST /auth/password` |
 | `accounts` | `GET /admin/accounts` |
@@ -41,7 +42,9 @@ The first view implements HTTPS-only login, page-memory-only bearer token handli
 - Bearer token kept only in the view's JavaScript memory; page reload drops it.
 - Forced initial password change before loading administrator data.
 - Account list, quota update (zero disables storage), administrator password reset with forced change, refresh, and logout.
-- No role-management or password-reveal UI yet. Role changes and password reveal remain reserved for separately reviewed superadmin-only controls; backend authorization is already enforced.
+- The view queries `GET /admin/me` after login and only renders role-grant and password-reveal controls when the authenticated role is `superadmin`.
+- Password reveal requires an explicit confirmation, displays the returned password once in a browser alert, and is audited by the backend. It is never included in account-list data; ordinary admins cannot call the operation successfully.
+- Role controls can grant `admin` or `superadmin`; the backend enforces superadmin authorization and prevents demotion of the last active superadmin. Role changes are audited.
 
 The menu entry is gated by the ACL group `luci-app-cloudgate-admin`, which is intentionally not defined yet. The current read-only status ACL remains unchanged. This is a source implementation only; it has not been browser-tested against the pinned LuCI revision and cannot be enabled until bridge tests, exact-target package compilation, rpcd discovery, ACL isolation, and HTTPS ingress validation pass.
 
