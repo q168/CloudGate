@@ -8,6 +8,7 @@ import (
 	"os"
 	"net/url"
 
+	"github.com/q168/CloudGate/cloudgate-server/internal/account"
 	"github.com/q168/CloudGate/cloudgate-server/internal/storage"
 	"github.com/q168/CloudGate/cloudgate-server/internal/store"
 )
@@ -46,6 +47,15 @@ func (api FileAPI) authenticate(w http.ResponseWriter, r *http.Request) (store.A
 	}
 	if actor.ForcePasswordChange {
 		http.Error(w, "password change required", http.StatusForbidden)
+		return store.Account{}, false
+	}
+	consented, err := api.Accounts.HasActiveConsent(r.Context(), actor.ID, account.ConsentStorage)
+	if err != nil {
+		http.Error(w, "storage authorization unavailable", http.StatusInternalServerError)
+		return store.Account{}, false
+	}
+	if !consented {
+		http.Error(w, "storage consent required", http.StatusForbidden)
 		return store.Account{}, false
 	}
 	return actor, true
