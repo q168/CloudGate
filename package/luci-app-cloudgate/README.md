@@ -1,5 +1,14 @@
 # luci-app-cloudgate
 
-LuCI administration package for CloudGate.
+Initial LuCI administration package for CloudGate.
 
-This directory is a placeholder until the backend's administrator-only ubus/RPC interface is defined. The LuCI UI must not be wired to guessed endpoints or expose user storage to guest clients. The first UI milestone will add read-only service/storage status, followed by explicit user, quota, consent, and portal controls.
+## Current screen
+
+The **System → CloudGate** page is a read-only service overview. It reports:
+- Whether cloudgate-server is enabled in UCI.
+- Whether the backend process is running.
+- Whether /mnt/cloudgate is an actual mount point.
+
+The page uses a dedicated rpcd exec plugin and a read-only ACL. It does not expose the backend HTTP API, account credentials, or storage files to browser JavaScript. The backend remains bound to loopback, and the guest network must not be granted the luci-app-cloudgate ACL.
+
+This is deliberately a first UI milestone. Account, quota, consent, and portal management screens will be connected only after a separately authenticated administrator RPC bridge is implemented; the read-only status page does not pretend those operations are available.
