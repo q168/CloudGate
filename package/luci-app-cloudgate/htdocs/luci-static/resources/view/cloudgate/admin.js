@@ -108,8 +108,8 @@ return view.extend({
 			content.appendChild(E('h3', {}, _('Change temporary password')));
 			content.appendChild(password.node);
 			content.appendChild(button(_('Update password'), function() {
-				if (utf8ByteLength(password.input.value) < 12 ||
-					new TextEncoder().encode(password.input.value).length > 128) {
+				var passwordBytes = utf8ByteLength(password.input.value);
+				if (passwordBytes < 12 || passwordBytes > 128) {
 					message(_('Password must be 12–128 UTF-8 bytes.'), true);
 					return;
 				}
