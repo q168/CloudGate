@@ -68,6 +68,9 @@ func main() {
 		accountStore.SetPasswordVault(passwordVault)
 		fileStore, fileStoreErr := storage.New(*dataDir)
 		if fileStoreErr != nil { log.Fatalf("initialize CloudGate file storage: %v", fileStoreErr) }
+		removedStaging, cleanupErr := fileStore.CleanupStagedUploads()
+		if cleanupErr != nil { log.Fatalf("clean abandoned CloudGate uploads: %v", cleanupErr) }
+		if removedStaging > 0 { log.Printf("removed %d abandoned upload staging files", removedStaging) }
 		if *bootstrapPhone != "" {
 			randomPassword := make([]byte, 24)
 			if _, err := rand.Read(randomPassword); err != nil { log.Fatalf("generate bootstrap password: %v", err) }
