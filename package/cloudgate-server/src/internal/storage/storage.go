@@ -34,6 +34,56 @@ func syncDirectory(path string) error {
 	return nil
 }
 
+// CleanupStagedUploads removes abandoned upload staging files after a clean
+// service start. It only visits valid private account directories and regular
+// files with the reserved staging prefix; user files and symlinks are untouched.
+// Call before accepting requests so no live upload can be interrupted.
+func (s *Store) CleanupStagedUploads() (int, error) {
+	accounts, err := os.ReadDir(s.root)
+	if err != nil {
+		return 0, fmt.Errorf("read storage root: %w", err)
+	}
+	removed := 0
+	for _, accountEntry := range accounts {
+		accountID := accountEntry.Name()
+		if !uuidPattern.MatchString(accountID) || !accountEntry.IsDir() {
+			continue
+		}
+		dir, err := s.userDir(accountID, false)
+		if err != nil {
+			return removed, fmt.Errorf("inspect account storage directory: %w", err)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return removed, fmt.Errorf("read account storage directory: %w", err)
+		}
+		dirChanged := false
+		for _, entry := range entries {
+			if !strings.HasPrefix(entry.Name(), ".upload-") {
+				continue
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return removed, fmt.Errorf("inspect upload staging entry: %w", err)
+			}
+			if !info.Mode().IsRegular() {
+				continue
+			}
+			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+				return removed, fmt.Errorf("remove abandoned upload staging file: %w", err)
+			}
+			removed++
+			dirChanged = true
+		}
+		if dirChanged {
+			if err := syncDirectory(dir); err != nil {
+				return removed, fmt.Errorf("sync cleaned account directory: %w", err)
+			}
+		}
+	}
+	return removed, nil
+}
+
 // Store roots all user files beneath a pre-existing private persistent mount.
 // The caller must verify the mount before constructing a Store.
 type Store struct {
