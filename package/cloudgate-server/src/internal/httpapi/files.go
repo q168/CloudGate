@@ -80,6 +80,8 @@ func (api FileAPI) upload(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "file already exists", http.StatusConflict)
 		case errors.Is(err, storage.ErrUploadTooLarge):
 			http.Error(w, "upload too large", http.StatusRequestEntityTooLarge)
+		case errors.Is(err, storage.ErrEmptyUpload):
+			http.Error(w, "empty uploads are not allowed", http.StatusBadRequest)
 		case errors.Is(err, store.ErrQuotaExceeded):
 			http.Error(w, "storage quota exceeded", http.StatusInsufficientStorage)
 		case errors.Is(err, store.ErrAccountNotFound):
