@@ -18,7 +18,17 @@ The future bridge must preserve these boundaries:
 - Logout must revoke the server session, clear the browser's in-memory token, and return no token in the response.
 - Password reveal remains a separate superadmin-only operation and must not be exposed through a general account-list response or ordinary-admin UI.
 
-## Implemented helper surface (not yet ACL-exposed)\n\n| rpcd method | Backend operation | Current state |\n|---|---|---|\n| `login` | `POST /auth/login` | Implemented in helper; not ACL-exposed |\n| `logout` | `POST /auth/logout` | Implemented in helper; not ACL-exposed |\n| `accounts` | `GET /admin/accounts` | Implemented in helper; not ACL-exposed |\n\nThe helper rejects unknown methods and JSON fields, caps input at 8 KiB and output at 1 MiB, uses a fixed loopback origin, disables proxy environment use and redirects, and avoids logging request or response bodies. Unit tests cover the method list, malformed/unknown/oversized input, login forwarding, bearer forwarding, pagination bounds, and suppression of backend error bodies. These tests have been authored but have not yet been run against the pinned OpenWrt build environment.\n\n## Planned method surface
+## Implemented helper surface (not yet ACL-exposed)
+
+| rpcd method | Backend operation | Current state |
+|---|---|---|
+| `login` | `POST /auth/login` | Implemented in helper; not ACL-exposed |
+| `logout` | `POST /auth/logout` | Implemented in helper; not ACL-exposed |
+| `accounts` | `GET /admin/accounts` | Implemented in helper; not ACL-exposed |
+
+The helper rejects unknown methods and JSON fields, caps input at 8 KiB and output at 1 MiB, uses a fixed loopback origin, disables proxy environment use and redirects, and avoids logging request or response bodies. Unit tests cover the method list, malformed/unknown/oversized input, login forwarding, bearer forwarding, pagination bounds, and suppression of backend error bodies. These tests have been authored but have not yet been run against the pinned OpenWrt build environment.
+
+## Planned method surface
 
 | rpcd method | Backend operation | Required role |
 |---|---|---|
