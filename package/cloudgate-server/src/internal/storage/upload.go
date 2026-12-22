@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+var ErrUploadTooLarge = errors.New("upload exceeds size limit")
+
 // FileInfo is a safe metadata view; it never exposes an on-disk path.
 type FileInfo struct {
 	Name string
@@ -33,7 +35,7 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 	defer os.Remove(tmpName)
 	if err := tmp.Chmod(0600); err != nil { _ = tmp.Close(); return 0, err }
 	n, copyErr := io.Copy(tmp, io.LimitReader(src, maxBytes+1))
-	if copyErr == nil && n > maxBytes { copyErr = errors.New("upload exceeds size limit") }
+	if copyErr == nil && n > maxBytes { copyErr = ErrUploadTooLarge }
 	if copyErr == nil { copyErr = tmp.Sync() }
 	closeErr := tmp.Close()
 	if copyErr != nil { return n, fmt.Errorf("stage upload: %w", copyErr) }
