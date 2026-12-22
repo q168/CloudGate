@@ -204,7 +204,7 @@ func (b *Bridge) Call(ctx context.Context, method string, input io.Reader) (json
 	case "role_set":
 		var args roleArgs
 		if err := decodeInput(input, &args); err != nil { return nil, err }
-		if !validToken(args.Token) || !validID(args.AccountID) || (args.Role != "admin" && args.Role != "superadmin") {
+		if !validToken(args.Token) || !validID(args.AccountID) || (args.Role != "user" && args.Role != "admin" && args.Role != "superadmin") {
 			return nil, errors.New("invalid role request")
 		}
 		return b.request(ctx, http.MethodPut, "/admin/accounts/"+args.AccountID+"/role", args.Token, map[string]string{"role": args.Role})
