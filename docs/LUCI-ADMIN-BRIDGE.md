@@ -44,7 +44,9 @@ The first view implements HTTPS-only login, page-memory-only bearer token handli
 - Account list, quota update (zero disables storage), administrator password reset with forced change, refresh, and logout.
 - The view queries `GET /admin/me` after login and only renders role-grant and password-reveal controls when the authenticated role is `superadmin`.
 - Password reveal requires an explicit confirmation, displays the returned password once in a browser alert, and is audited by the backend. It is never included in account-list data; ordinary admins cannot call the operation successfully.
-- Role controls can grant `admin` or `superadmin`; the backend enforces superadmin authorization and prevents demotion of the last active superadmin. Role changes are audited.
+- Role controls can grant `admin` or `superadmin`, or revoke either role back to a normal `user`; the backend enforces superadmin authorization and prevents demotion of the last active superadmin. Role changes and revocations are audited.
+
+Role revocation deletes only the `account_roles` row; it does not disable the account or delete user data. A revoked administrator loses access on the next request because role authorization is checked server-side for every request. The final active superadmin cannot be revoked or demoted.
 
 The menu entry is gated by the ACL group `luci-app-cloudgate-admin`, which is intentionally not defined yet. The current read-only status ACL remains unchanged. This is a source implementation only; it has not been browser-tested against the pinned LuCI revision and cannot be enabled until bridge tests, exact-target package compilation, rpcd discovery, ACL isolation, and HTTPS ingress validation pass.
 
