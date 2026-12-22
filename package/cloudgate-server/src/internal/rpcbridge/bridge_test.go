@@ -191,7 +191,7 @@ func TestRunListEmitsJSONSignature(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &methods); err != nil {
 		t.Fatalf("list did not emit JSON: %v", err)
 	}
-	if len(methods) != 11 {
+	if len(methods) != 12 {
 		t.Fatalf("list returned %d methods, want 12", len(methods))
 	}
 }
