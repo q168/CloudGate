@@ -54,6 +54,7 @@ func newForTest(origin string, client *http.Client) *Bridge {
 func List() map[string]map[string]any {
 	return map[string]map[string]any{
 		"login":           {"phone": "string", "password": "string"},
+		"whoami":          {"token": "string"},
 		"logout":          {"token": "string"},
 		"accounts":        {"token": "string", "limit": 32, "offset": 32},
 		"quota_set":       {"token": "string", "account_id": "string", "quota_bytes": 64},
@@ -183,6 +184,11 @@ func (b *Bridge) Call(ctx context.Context, method string, input io.Reader) (json
 			return nil, errors.New("invalid password reset request")
 		}
 		return b.request(ctx, http.MethodPost, "/admin/accounts/"+args.AccountID+"/password", args.Token, map[string]any{"password": args.Password, "force_change": args.ForceChange})
+	case "whoami":
+		var args tokenArgs
+		if err := decodeInput(input, &args); err != nil { return nil, err }
+		if !validToken(args.Token) { return nil, errors.New("invalid session token") }
+		return b.request(ctx, http.MethodGet, "/admin/me", args.Token, nil)
 	case "closures":
 		var args tokenArgs
 		if err := decodeInput(input, &args); err != nil { return nil, err }
