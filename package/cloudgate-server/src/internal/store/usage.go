@@ -79,8 +79,8 @@ func (s *AccountStore) SetMeasuredStorageUsage(ctx context.Context, accountID st
 		return errors.New("measured storage usage cannot be negative")
 	}
 	result, err := s.db.ExecContext(ctx,
-		"UPDATE accounts SET used_bytes = ?, updated_at = ? WHERE id = ?",
-		bytes, s.now().UTC().Unix(), accountID)
+		"UPDATE accounts SET used_bytes = ? WHERE id = ?",
+		bytes, accountID)
 	if err != nil {
 		return fmt.Errorf("reconcile storage usage: %w", err)
 	}
