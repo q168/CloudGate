@@ -43,6 +43,7 @@
 - [x] Per-user UUID directories and session-derived account authorization.
 - [x] Streaming single-file upload with size limits and atomic quota reservation.
 - [x] List, download, and delete file API with server-side quota accounting.
+- [x] Startup cleanup of abandoned upload staging files and reconciliation of recorded per-account usage against regular files before APIs are enabled.
 - [ ] Browser multi-file upload UI with progress.
 - [ ] Rename, folder creation, image preview, and video streaming.
 - [ ] Run concurrent upload, disk-full, read-only, unplug, and traversal tests on the target.
