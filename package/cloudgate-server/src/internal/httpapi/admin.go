@@ -20,6 +20,7 @@ func (api AdminAPI) Handler() http.Handler {
 	mux.Handle("GET /admin/accounts",api.requireAdmin(http.HandlerFunc(api.listAccounts)))
 	mux.Handle("POST /admin/accounts/{id}/password",api.requireAdmin(http.HandlerFunc(api.setPassword)))
 	mux.Handle("PUT /admin/accounts/{id}/quota",api.requireAdmin(http.HandlerFunc(api.setQuota)))
+	mux.Handle("PUT /admin/accounts/{id}/role",api.requireAdmin(http.HandlerFunc(api.setRole)))
 	mux.Handle("GET /admin/accounts/{id}/password",api.requireAdmin(http.HandlerFunc(api.revealPassword)))
 	mux.Handle("GET /admin/audit",api.requireAdmin(http.HandlerFunc(api.listAudit)))
 	mux.Handle("GET /admin/closures",api.requireAdmin(http.HandlerFunc(api.listClosures)))
@@ -99,6 +100,42 @@ func (api AdminAPI) setQuota(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid quota", http.StatusBadRequest)
 		case errors.Is(err, store.ErrAdminRequired):
 			http.Error(w, "forbidden", http.StatusForbidden)
+		default:
+			http.Error(w, "internal error", http.StatusInternalServerError)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (api AdminAPI) setRole(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Role string `json:"role"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	actor, _ := r.Context().Value(actorContextKey{}).(string)
+	if actor == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if err := api.Accounts.GrantRole(r.Context(), actor, r.PathValue("id"), request.Role); err != nil {
+		switch {
+		case errors.Is(err, store.ErrAccountNotFound):
+			http.Error(w, "account not found", http.StatusNotFound)
+		case errors.Is(err, store.ErrSuperadminRequired):
+			http.Error(w, "superadmin required", http.StatusForbidden)
+		case errors.Is(err, store.ErrInvalidRole):
+			http.Error(w, "invalid role", http.StatusBadRequest)
 		default:
 			http.Error(w, "internal error", http.StatusInternalServerError)
 		}
