@@ -11,7 +11,7 @@ include $(INCLUDE_DIR)/package.mk
 include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
 GO_PKG:=github.com/q168/CloudGate/cloudgate-server
-GO_PKG_BUILD_PKG:=. ./cmd/cloudgate-admin
+GO_PKG_BUILD_PKG:=. ./cmd/cloudgate_admin
 
 define Package/cloudgate-server
   SECTION:=utils
