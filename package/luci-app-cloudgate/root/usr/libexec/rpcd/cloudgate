@@ -1,0 +1,21 @@
+#!/bin/sh
+
+case "$1" in
+	list)
+		echo '{"status":{}}'
+		;;
+	call)
+		case "$2" in
+			status)
+				read -r input || true
+				enabled="$(uci -q get cloudgate-server.main.enabled 2>/dev/null)"
+				running=false
+				mounted=false
+				[ "$enabled" = "1" ] && enabled=true || enabled=false
+				pidof cloudgate-server >/dev/null 2>&1 && running=true
+				mountpoint -q /mnt/cloudgate 2>/dev/null && mounted=true
+				printf '{"enabled":%s,"running":%s,"data_mounted":%s}\n' "$enabled" "$running" "$mounted"
+				;;
+		esac
+		;;
+esac
