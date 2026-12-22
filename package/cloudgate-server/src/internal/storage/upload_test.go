@@ -43,3 +43,13 @@ func TestSaveFileRollsBackReservationWhenPublishFails(t *testing.T) {
 		func(n int64) error { reserved -= n; return nil })
 	if err != ErrFileExists || reserved != 0 { t.Fatalf("err=%v reserved=%d", err, reserved) }
 }
+
+func TestSaveFileRejectsEmptyFile(t *testing.T) {
+	s := newTestStore(t)
+	reserved := false
+	_, err := s.SaveFile(testAccountA, "empty.bin", strings.NewReader(""), 8,
+		func(int64) error { reserved = true; return nil },
+		func(int64) error { return nil })
+	if err != ErrEmptyUpload { t.Fatalf("error = %v, want ErrEmptyUpload", err) }
+	if reserved { t.Fatal("empty file reached quota reservation") }
+}
