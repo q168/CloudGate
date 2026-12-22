@@ -19,6 +19,7 @@ import (
 	"github.com/q168/CloudGate/cloudgate-server/internal/account"
 	"github.com/q168/CloudGate/cloudgate-server/internal/httpapi"
 	"github.com/q168/CloudGate/cloudgate-server/internal/store"
+	"github.com/q168/CloudGate/cloudgate-server/internal/storage"
 )
 
 func main() {
@@ -45,6 +46,7 @@ func main() {
 	})
 	var adminRoutes http.Handler = unavailable
 	var authRoutes http.Handler = unavailable
+	var fileRoutes http.Handler = unavailable
 	if mountErr := verifyPersistentMount(*dataDir, "/proc/self/mountinfo"); mountErr == nil {
 		// Only after proving this is the exact mounted data filesystem, lock
 		// its root down. OpenSQLite and the file store require a private root;
@@ -64,6 +66,8 @@ func main() {
 		passwordVault, vaultErr := account.NewPasswordVault(vaultKey)
 		if vaultErr != nil { log.Fatalf("initialize password vault: %v", vaultErr) }
 		accountStore.SetPasswordVault(passwordVault)
+		fileStore, fileStoreErr := storage.New(*dataDir)
+		if fileStoreErr != nil { log.Fatalf("initialize CloudGate file storage: %v", fileStoreErr) }
 		if *bootstrapPhone != "" {
 			randomPassword := make([]byte, 24)
 			if _, err := rand.Read(randomPassword); err != nil { log.Fatalf("generate bootstrap password: %v", err) }
@@ -75,12 +79,15 @@ func main() {
 		}
 		adminRoutes = (httpapi.AdminAPI{Accounts: accountStore}).Handler()
 		authRoutes = (httpapi.AuthAPI{Accounts: accountStore, Limiter: httpapi.NewRateLimiter(4096)}).Handler()
+		fileRoutes = (httpapi.FileAPI{Accounts: accountStore, Files: fileStore, MaxUploadBytes: 32 << 20}).Handler()
 		defer db.Close()
 	} else {
 		log.Printf("administrator API disabled until persistent storage is mounted: %v", mountErr)
 	}
 	mux.Handle("/admin/", adminRoutes)
 	mux.Handle("/auth/", authRoutes)
+	mux.Handle("/files", fileRoutes)
+	mux.Handle("/files/", fileRoutes)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
