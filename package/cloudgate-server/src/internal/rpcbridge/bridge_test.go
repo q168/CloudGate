@@ -143,6 +143,7 @@ func TestAdminMethodsUseOnlyFixedRoutes(t *testing.T) {
 		{"closure_review", `{"token":"session-token","request_id":"`+id+`","decision":"approve"}`, http.MethodPost, "/admin/closures/"+id+"/approve"},
 		{"audit", `{"token":"session-token","limit":10,"offset":0}`, http.MethodGet, "/admin/audit?limit=10&offset=0"},
 		{"role_set", `{"token":"session-token","account_id":"`+id+`","role":"admin"}`, http.MethodPut, "/admin/accounts/"+id+"/role"},
+		{"role_set_revoke", `{"token":"session-token","account_id":"`+id+`","role":"user"}`, http.MethodPut, "/admin/accounts/"+id+"/role"},
 		{"password_reveal", `{"token":"session-token","account_id":"`+id+`"}`, http.MethodGet, "/admin/accounts/"+id+"/password"},
 	}
 	for _, tc := range cases {
