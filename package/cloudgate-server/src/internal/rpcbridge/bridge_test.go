@@ -11,8 +11,8 @@ import (
 
 func TestListAdvertisesOnlyImplementedMethods(t *testing.T) {
 	methods := List()
-	if len(methods) != 3 {
-		t.Fatalf("expected 3 methods, got %d", len(methods))
+	if len(methods) != 9 {
+		t.Fatalf("expected 9 methods, got %d", len(methods))
 	}
 	if _, ok := methods["login"]; !ok {
 		t.Fatal("login method missing")
@@ -112,5 +112,55 @@ func TestBackendErrorBodyIsNotForwarded(t *testing.T) {
 	}
 	if strings.Contains(string(result), "sensitive diagnostic") || !strings.Contains(string(result), "401") {
 		t.Fatalf("unexpected error response: %s", result)
+	}
+}
+
+func TestAdminMethodsUseOnlyFixedRoutes(t *testing.T) {
+	const id = "123e4567-e89b-12d3-a456-426614174000"
+	cases := []struct {
+		method, input, httpMethod, path string
+	}{
+		{"quota_set", `{"token":"session-token","account_id":"`+id+`","quota_bytes":1048576}`, http.MethodPut, "/admin/accounts/"+id+"/quota"},
+		{"password_reset", `{"token":"session-token","account_id":"`+id+`","password":"new-password-123","force_change":true}`, http.MethodPost, "/admin/accounts/"+id+"/password"},
+		{"closures", `{"token":"session-token"}`, http.MethodGet, "/admin/closures"},
+		{"closure_review", `{"token":"session-token","request_id":"`+id+`","decision":"approve"}`, http.MethodPost, "/admin/closures/"+id+"/approve"},
+		{"audit", `{"token":"session-token","limit":10,"offset":0}`, http.MethodGet, "/admin/audit?limit=10&offset=0"},
+		{"role_set", `{"token":"session-token","account_id":"`+id+`","role":"admin"}`, http.MethodPut, "/admin/accounts/"+id+"/role"},
+		{"password_reveal", `{"token":"session-token","account_id":"`+id+`"}`, http.MethodGet, "/admin/accounts/"+id+"/password"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method, func(t *testing.T) {
+			var gotMethod, gotPath, gotAuth string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotMethod, gotPath, gotAuth = r.Method, r.URL.RequestURI(), r.Header.Get("Authorization")
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"ok":true}`)
+			}))
+			defer server.Close()
+			bridge := newForTest(server.URL, server.Client())
+			if _, err := bridge.Call(context.Background(), tc.method, strings.NewReader(tc.input)); err != nil {
+				t.Fatal(err)
+			}
+			if gotMethod != tc.httpMethod || gotPath != tc.path || gotAuth != "Bearer session-token" {
+				t.Fatalf("unexpected backend request: %s %s auth=%q", gotMethod, gotPath, gotAuth)
+			}
+		})
+	}
+}
+
+func TestRejectInvalidIDsAndAdminArguments(t *testing.T) {
+	bridge := newForTest("http://127.0.0.1:1", http.DefaultClient)
+	cases := []struct{ method, input string }{
+		{"quota_set", `{"token":"session-token","account_id":"../../etc/passwd","quota_bytes":1}`},
+		{"quota_set", `{"token":"session-token","account_id":"123e4567-e89b-12d3-a456-426614174000","quota_bytes":-1}`},
+		{"password_reset", `{"token":"session-token","account_id":"123e4567-e89b-12d3-a456-426614174000","password":""}`},
+		{"closure_review", `{"token":"session-token","request_id":"123e4567-e89b-12d3-a456-426614174000","decision":"delete"}`},
+		{"role_set", `{"token":"session-token","account_id":"123e4567-e89b-12d3-a456-426614174000","role":"owner"}`},
+		{"password_reveal", `{"token":"session-token","account_id":"not-an-id"}`},
+	}
+	for _, tc := range cases {
+		if _, err := bridge.Call(context.Background(), tc.method, strings.NewReader(tc.input)); err == nil {
+			t.Errorf("%s accepted invalid input: %s", tc.method, tc.input)
+		}
 	}
 }
