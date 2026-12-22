@@ -17,6 +17,7 @@ type actorContextKey struct{}
 
 func (api AdminAPI) Handler() http.Handler {
 	mux:=http.NewServeMux()
+	mux.Handle("GET /admin/me",api.requireAdmin(http.HandlerFunc(api.me)))
 	mux.Handle("GET /admin/accounts",api.requireAdmin(http.HandlerFunc(api.listAccounts)))
 	mux.Handle("POST /admin/accounts/{id}/password",api.requireAdmin(http.HandlerFunc(api.setPassword)))
 	mux.Handle("PUT /admin/accounts/{id}/quota",api.requireAdmin(http.HandlerFunc(api.setQuota)))
@@ -51,6 +52,14 @@ func pageValue(raw string, fallback, max int) (int,error) {
 	value,err:=strconv.Atoi(raw)
 	if err!=nil || value<0 || value>max { return 0,errors.New("invalid pagination") }
 	return value,nil
+}
+
+func (api AdminAPI) me(w http.ResponseWriter, r *http.Request) {
+	actor, _ := r.Context().Value(actorContextKey{}).(string)
+	if actor == "" { http.Error(w, "unauthorized", http.StatusUnauthorized); return }
+	role, err := api.Accounts.Role(r.Context(), actor)
+	if err != nil { http.Error(w, "internal error", http.StatusInternalServerError); return }
+	writeJSON(w, http.StatusOK, map[string]string{"account_id": actor, "role": role})
 }
 
 func (api AdminAPI) listAccounts(w http.ResponseWriter,r *http.Request) {
