@@ -1,7 +1,9 @@
 package rpcbridge
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -165,5 +167,31 @@ func TestRejectInvalidIDsAndAdminArguments(t *testing.T) {
 		if _, err := bridge.Call(context.Background(), tc.method, strings.NewReader(tc.input)); err == nil {
 			t.Errorf("%s accepted invalid input: %s", tc.method, tc.input)
 		}
+	}
+}
+
+func TestRunListEmitsJSONSignature(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"list"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("list exit code=%d stderr=%s", code, stderr.String())
+	}
+	var methods map[string]map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &methods); err != nil {
+		t.Fatalf("list did not emit JSON: %v", err)
+	}
+	if len(methods) != 11 {
+		t.Fatalf("list returned %d methods, want 11", len(methods))
+	}
+}
+
+func TestRunNeverEchoesInvalidInputSecrets(t *testing.T) {
+	const secret = "do-not-print-this-password"
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"call", "not-a-method"}, strings.NewReader(`{"password":"`+secret+`"}`), &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("call exit code=%d", code)
+	}
+	if strings.Contains(stdout.String(), secret) || strings.Contains(stderr.String(), secret) {
+		t.Fatal("rpcd helper echoed a supplied secret")
 	}
 }
