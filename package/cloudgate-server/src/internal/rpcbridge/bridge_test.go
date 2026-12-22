@@ -13,13 +13,13 @@ import (
 
 func TestListAdvertisesOnlyImplementedMethods(t *testing.T) {
 	methods := List()
-	if len(methods) != 11 {
-		t.Fatalf("expected 11 methods, got %d", len(methods))
+	if len(methods) != 12 {
+		t.Fatalf("expected 12 methods, got %d", len(methods))
 	}
 	if _, ok := methods["login"]; !ok {
 		t.Fatal("login method missing")
 	}
-	for _, name := range []string{"login", "logout", "accounts", "quota_set", "password_reset", "password_change", "closures", "closure_review", "audit", "role_set", "password_reveal"} {
+	for _, name := range []string{"login", "logout", "whoami", "accounts", "quota_set", "password_reset", "password_change", "closures", "closure_review", "audit", "role_set", "password_reveal"} {
 		if _, ok := methods[name]; !ok {
 			t.Errorf("%s method missing", name)
 		}
@@ -135,6 +135,7 @@ func TestAdminMethodsUseOnlyFixedRoutes(t *testing.T) {
 	cases := []struct {
 		method, input, httpMethod, path string
 	}{
+		{"whoami", `{"token":"session-token"}`, http.MethodGet, "/admin/me"},
 		{"quota_set", `{"token":"session-token","account_id":"`+id+`","quota_bytes":1048576}`, http.MethodPut, "/admin/accounts/"+id+"/quota"},
 		{"password_reset", `{"token":"session-token","account_id":"`+id+`","password":"new-password-123","force_change":true}`, http.MethodPost, "/admin/accounts/"+id+"/password"},
 		{"password_change", `{"token":"session-token","password":"new-password-123"}`, http.MethodPost, "/auth/password"},
@@ -191,7 +192,7 @@ func TestRunListEmitsJSONSignature(t *testing.T) {
 		t.Fatalf("list did not emit JSON: %v", err)
 	}
 	if len(methods) != 11 {
-		t.Fatalf("list returned %d methods, want 11", len(methods))
+		t.Fatalf("list returned %d methods, want 12", len(methods))
 	}
 }
 
