@@ -2,7 +2,7 @@
 
 ## Current state
 
-The LuCI package intentionally exposes only the read-only `cloudgate.status` rpcd method. No browser code may call the backend listener directly: the listener is bound to `127.0.0.1:9080`, which is not a browser-reachable management endpoint. Do not broaden the status ACL as a shortcut.
+The LuCI package still exposes only the read-only `cloudgate.status` rpcd method. The Go package now builds and installs a separate `/usr/libexec/rpcd/cloudgate-admin` executable helper. Its first implementation supports only `login`, `logout`, and `accounts`, forwarding them to fixed backend routes. The helper is deliberately not added to the LuCI ACL yet, so browser callers cannot invoke it. No browser code may call the backend listener directly: the listener is bound to `127.0.0.1:9080`, which is not a browser-reachable management endpoint. Do not broaden the status ACL as a shortcut.
 
 ## Required trust model
 
@@ -18,7 +18,7 @@ The future bridge must preserve these boundaries:
 - Logout must revoke the server session, clear the browser's in-memory token, and return no token in the response.
 - Password reveal remains a separate superadmin-only operation and must not be exposed through a general account-list response or ordinary-admin UI.
 
-## Planned method surface
+## Implemented helper surface (not yet ACL-exposed)\n\n| rpcd method | Backend operation | Current state |\n|---|---|---|\n| `login` | `POST /auth/login` | Implemented in helper; not ACL-exposed |\n| `logout` | `POST /auth/logout` | Implemented in helper; not ACL-exposed |\n| `accounts` | `GET /admin/accounts` | Implemented in helper; not ACL-exposed |\n\nThe helper rejects unknown methods and JSON fields, caps input at 8 KiB and output at 1 MiB, uses a fixed loopback origin, disables proxy environment use and redirects, and avoids logging request or response bodies. Unit tests cover the method list, malformed/unknown/oversized input, login forwarding, bearer forwarding, pagination bounds, and suppression of backend error bodies. These tests have been authored but have not yet been run against the pinned OpenWrt build environment.\n\n## Planned method surface
 
 | rpcd method | Backend operation | Required role |
 |---|---|---|
@@ -33,8 +33,8 @@ The future bridge must preserve these boundaries:
 | `role_set` | `PUT /admin/accounts/{id}/role` | superadmin |
 | `password_reveal` | `GET /admin/accounts/{id}/password` | superadmin |
 
-The bridge must not expose file-content endpoints, arbitrary backend paths, account registration, bootstrap operations, or generic shell execution.
+The remaining planned operations are quota changes, password reset/reveal, closure review, audit listing, and role changes. They are not implemented in the helper yet. The bridge must not expose file-content endpoints, arbitrary backend paths, account registration, bootstrap operations, or generic shell execution.
 
 ## Implementation gate
 
-Before enabling write controls, verify the exact OpenWrt rpcd exec-plugin input/output protocol, the installed `uclient-fetch` capabilities or a dedicated Go helper build, JSON escaping, error propagation, and package installation permissions against the pinned firmware toolchain. Add bridge-level tests for allowlist rejection, malformed JSON, oversized input, token forwarding, and absence of secret logging. Until those checks are implemented and tested, keep the existing read-only status ACL unchanged.
+Upstream rpcd source confirms the exec-plugin contract: `list` advertises a JSON method signature, while `call <method>` receives JSON on stdin and returns a JSON object on stdout. The OpenWrt Go package recipe supports multiple build targets, and the helper is now included as a second target. Still pending: compile the package with the exact pinned RAX3000M firmware toolchain; run the bridge tests; verify rpcd plugin discovery and ACL behavior on-device; validate HTTPS enforcement in the LuCI login UI; and complete the remaining administrator methods. Until those checks pass, keep the existing read-only status ACL unchanged and do not expose the helper to browser users.
