@@ -1,0 +1,8 @@
+{
+  "admin/system/cloudgate": {
+    "title": "CloudGate",
+    "order": 90,
+    "action": { "type": "view", "path": "cloudgate/status" },
+    "depends": { "acl": ["luci-app-cloudgate"] }
+  }
+}
