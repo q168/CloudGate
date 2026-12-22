@@ -56,8 +56,8 @@
 - [x] Initial read-only service status page and restricted rpcd ACL.
 - [x] Restrict backend admin API routes to authenticated administrators; password reveal and role changes are superadmin-only.
 - [x] Specify the fixed-route administrator RPC bridge trust model and HTTPS gate.
-- [x] Add the Go rpcd helper skeleton for login/logout/account-list with a fixed route allowlist; keep it out of the LuCI ACL.
-- [ ] Run bridge unit tests and cross-compile the helper with the pinned RAX3000M toolchain; verify rpcd discovery and HTTPS enforcement before exposing it.
+- [x] Implement the Go rpcd helper's fixed-route method allowlist for login/logout, account listing, quota, password reset/reveal, closure review, audit, and role changes; keep it out of the LuCI ACL.
+- [ ] Run bridge and backend Go tests; cross-compile with the pinned RAX3000M toolchain; verify rpcd discovery, ACL isolation, and HTTPS enforcement before exposing it.
 - [ ] Build user management, quota, closure review, and audit views.
 - [ ] Add storage health, Wi-Fi policy, and consent-version management views.
 
