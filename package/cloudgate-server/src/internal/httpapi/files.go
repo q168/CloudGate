@@ -1,0 +1,117 @@
+package httpapi
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/q168/CloudGate/cloudgate-server/internal/storage"
+	"github.com/q168/CloudGate/cloudgate-server/internal/store"
+)
+
+// FileAPI exposes the authenticated user's own files only. Account identity is
+// always taken from the verified session, never from request parameters.
+type FileAPI struct {
+	Accounts *store.AccountStore
+	Files *storage.Store
+	MaxUploadBytes int64
+}
+
+func (api FileAPI) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /files", api.list)
+	mux.HandleFunc("PUT /files/{name}", api.upload)
+	mux.HandleFunc("GET /files/{name}", api.download)
+	return mux
+}
+
+func (api FileAPI) authenticate(w http.ResponseWriter, r *http.Request) (store.Account, bool) {
+	if api.Accounts == nil || api.Files == nil {
+		http.Error(w, "file service unavailable", http.StatusServiceUnavailable)
+		return store.Account{}, false
+	}
+	token, ok := bearerToken(r)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return store.Account{}, false
+	}
+	actor, err := api.Accounts.AuthenticateSession(r.Context(), token)
+	if err != nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return store.Account{}, false
+	}
+	if actor.ForcePasswordChange {
+		http.Error(w, "password change required", http.StatusForbidden)
+		return store.Account{}, false
+	}
+	return actor, true
+}
+
+func (api FileAPI) list(w http.ResponseWriter, r *http.Request) {
+	actor, ok := api.authenticate(w, r)
+	if !ok { return }
+	items, err := api.Files.ListFiles(actor.ID)
+	if err != nil {
+		http.Error(w, "file listing unavailable", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"files": items})
+}
+
+func (api FileAPI) upload(w http.ResponseWriter, r *http.Request) {
+	actor, ok := api.authenticate(w, r)
+	if !ok { return }
+	max := api.MaxUploadBytes
+	if max <= 0 { max = 32 << 20 }
+	r.Body = http.MaxBytesReader(w, r.Body, max+1)
+	name := r.PathValue("name")
+	n, err := api.Files.SaveFile(actor.ID, name, r.Body, max,
+		func(bytes int64) error { return api.Accounts.ReserveStorageUsage(r.Context(), actor.ID, bytes) },
+		func(bytes int64) error { return api.Accounts.ReleaseStorageUsage(r.Context(), actor.ID, bytes) })
+	if err != nil {
+		switch {
+		case errors.Is(err, storage.ErrInvalidFileName):
+			http.Error(w, "invalid file name", http.StatusBadRequest)
+		case errors.Is(err, storage.ErrFileExists):
+			http.Error(w, "file already exists", http.StatusConflict)
+		case errors.Is(err, storage.ErrUploadTooLarge):
+			http.Error(w, "upload too large", http.StatusRequestEntityTooLarge)
+		case errors.Is(err, store.ErrQuotaExceeded):
+			http.Error(w, "storage quota exceeded", http.StatusInsufficientStorage)
+		case errors.Is(err, store.ErrAccountNotFound):
+			http.Error(w, "account unavailable", http.StatusUnauthorized)
+		default:
+			http.Error(w, "upload failed", http.StatusInternalServerError)
+		}
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"name": name, "size": n})
+}
+
+func (api FileAPI) download(w http.ResponseWriter, r *http.Request) {
+	actor, ok := api.authenticate(w, r)
+	if !ok { return }
+	name := r.PathValue("name")
+	file, err := api.Files.OpenFile(actor.ID, name)
+	if err != nil {
+		if errors.Is(err, storage.ErrInvalidFileName) { http.Error(w, "invalid file name", http.StatusBadRequest); return }
+		http.NotFound(w, r)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil { http.Error(w, "file unavailable", http.StatusInternalServerError); return }
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", fmt.Sprintf("%d", info.Size()))
+	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
+	w.Header().Set("Cache-Control", "no-store")
+	if _, err := io.Copy(w, file); err != nil {
+		// The response may already be committed; do not leak filesystem details.
+		return
+	}
+}
+
+var _ = strings.Builder{}
