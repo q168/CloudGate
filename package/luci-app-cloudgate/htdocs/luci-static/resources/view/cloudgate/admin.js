@@ -10,6 +10,9 @@ function rpcCall(method, params, expect) {
 var loginRPC = rpcCall('login', [ 'phone', 'password' ]);
 var logoutRPC = rpcCall('logout', [ 'token' ]);
 var changePasswordRPC = rpcCall('password_change', [ 'token', 'password' ]);
+var identityRPC = rpcCall('whoami', [ 'token' ]);
+var roleRPC = rpcCall('role_set', [ 'token', 'account_id', 'role' ]);
+var revealRPC = rpcCall('password_reveal', [ 'token', 'account_id' ]);
 var accountsRPC = rpcCall('accounts', [ 'token', 'limit', 'offset' ], { accounts: [] });
 var quotaRPC = rpcCall('quota_set', [ 'token', 'account_id', 'quota_bytes' ]);
 var resetRPC = rpcCall('password_reset', [ 'token', 'account_id', 'password', 'force_change' ]);
@@ -28,6 +31,7 @@ return view.extend({
 
 	render: function() {
 		var token = null;
+		var identity = null;
 		var root = E('div', { 'class': 'cbi-map' });
 		var content = E('div', {});
 		var notice = E('div', { 'class': 'alert-message' });
@@ -88,6 +92,7 @@ return view.extend({
 		function signOut() {
 			var current = token;
 			token = null;
+			identity = null;
 			content.replaceChildren();
 			if (!current) return renderLogin();
 			return logoutRPC(current).then(checked).catch(function() {}).then(renderLogin);
@@ -123,11 +128,20 @@ return view.extend({
 		}
 
 		function renderHome() {
-			content.replaceChildren();
-			content.appendChild(E('h3', {}, _('CloudGate administration')));
-			content.appendChild(E('p', {}, _('Choose an administration section. All operations are re-authorized by the backend for every request.')));
-			addNavigation();
-			return loadAccounts();
+			if (!token) return renderLogin();
+			message(_('Checking administrator privileges…'));
+			return identityRPC(token).then(checked).then(function(result) {
+				identity = result;
+				content.replaceChildren();
+				content.appendChild(E('h3', {}, _('CloudGate administration')));
+				content.appendChild(E('p', {}, _('Signed in as %s (%s).').format(result.account_id || '', result.role || '')));
+				content.appendChild(E('p', {}, _('All privileged actions are independently authorized by the backend.')));
+				addNavigation();
+				return loadAccounts();
+			}).catch(function(err) {
+				message(err.message || _('Unable to verify administrator privileges'), true);
+				signOut();
+			});
 		}
 
 		function loadAccounts() {
@@ -165,6 +179,26 @@ return view.extend({
 							}).catch(function(err) { message(err.message || _('Password reset failed'), true); });
 						}, 'cbi-button')
 					]);
+					if (identity && identity.role === 'superadmin') {
+						actions.appendChild(button(_('Grant admin'), function() {
+							if (!confirm(_('Grant administrator privileges to this account?'))) return;
+							return roleRPC(token, account.id, 'admin').then(checked).then(loadAccounts)
+								.catch(function(err) { message(err.message || _('Role update failed'), true); });
+						}, 'cbi-button'));
+						actions.appendChild(button(_('Grant superadmin'), function() {
+							if (!confirm(_('Grant superadmin privileges? This grants access to sensitive administration functions.'))) return;
+							return roleRPC(token, account.id, 'superadmin').then(checked).then(loadAccounts)
+								.catch(function(err) { message(err.message || _('Role update failed'), true); });
+						}, 'cbi-button'));
+						actions.appendChild(button(_('Reveal password'), function() {
+							if (!confirm(_('Reveal this account’s currently stored password copy? This action is audited.'))) return;
+							return revealRPC(token, account.id).then(checked).then(function(result) {
+								if (typeof result.password !== 'string') throw new Error(_('Password is unavailable'));
+							alert(_('Password for %s:').format(account.phone || account.id) + '\\n\\n' + result.password);
+							result.password = '';
+						}).catch(function(err) { message(err.message || _('Password reveal denied'), true); });
+					}, 'cbi-button'));
+					}
 					table.appendChild(E('tr', { 'class': 'tr' }, [
 						E('td', { 'class': 'td' }, account.phone || ''),
 						E('td', { 'class': 'td' }, (account.status || '') + ' / ' + (account.role || _('user'))),
