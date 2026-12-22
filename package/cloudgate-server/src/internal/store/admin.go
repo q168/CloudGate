@@ -52,7 +52,7 @@ func (s *AccountStore) Role(ctx context.Context, accountID string) (string, erro
 // GrantRole permits only an existing superadmin to grant or change roles.
 // Initial superadmin provisioning is intentionally an offline bootstrap step.
 func (s *AccountStore) GrantRole(ctx context.Context, actorID, subjectID, role string) error {
-	if role != "admin" && role != "superadmin" {
+	if role != "user" && role != "admin" && role != "superadmin" {
 		return ErrInvalidRole
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -82,9 +82,14 @@ func (s *AccountStore) GrantRole(ctx context.Context, actorID, subjectID, role s
 		}
 	}
 	now := s.now().UTC().Unix()
-	result, err := tx.ExecContext(ctx,
-		"INSERT INTO account_roles(account_id, role, granted_at, granted_by) SELECT id, ?, ?, ? FROM accounts WHERE id=? AND status='active' ON CONFLICT(account_id) DO UPDATE SET role=excluded.role, granted_at=excluded.granted_at, granted_by=excluded.granted_by",
-		role, now, actorID, subjectID)
+	var result sql.Result
+	if role == "user" {
+		result, err = tx.ExecContext(ctx, "DELETE FROM account_roles WHERE account_id=? AND EXISTS (SELECT 1 FROM accounts WHERE id=? AND status='active')", subjectID, subjectID)
+	} else {
+		result, err = tx.ExecContext(ctx,
+			"INSERT INTO account_roles(account_id, role, granted_at, granted_by) SELECT id, ?, ?, ? FROM accounts WHERE id=? AND status='active' ON CONFLICT(account_id) DO UPDATE SET role=excluded.role, granted_at=excluded.granted_at, granted_by=excluded.granted_by",
+			role, now, actorID, subjectID)
+	}
 	if err != nil { return fmt.Errorf("grant administrator role: %w", err) }
 	rows, err := result.RowsAffected()
 	if err != nil { return err }
