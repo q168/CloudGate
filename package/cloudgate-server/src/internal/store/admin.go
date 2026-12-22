@@ -16,6 +16,7 @@ var (
 	ErrSuperadminRequired = errors.New("superadmin privileges required")
 	ErrAdminRequired = errors.New("administrator privileges required")
 	ErrInvalidQuota = errors.New("quota cannot be negative")
+	ErrInvalidRole = errors.New("invalid administrator role")
 )
 
 type AdminAccount struct {
@@ -51,7 +52,7 @@ func (s *AccountStore) Role(ctx context.Context, accountID string) (string, erro
 // Initial superadmin provisioning is intentionally an offline bootstrap step.
 func (s *AccountStore) GrantRole(ctx context.Context, actorID, subjectID, role string) error {
 	if role != "admin" && role != "superadmin" {
-		return errors.New("invalid administrator role")
+		return ErrInvalidRole
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil { return fmt.Errorf("begin role change: %w", err) }
