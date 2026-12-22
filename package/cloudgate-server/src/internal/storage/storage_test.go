@@ -174,3 +174,25 @@ func TestCleanupStagedUploadsRemovesOnlyRegularStagingFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestMeasureUsageCountsAllRegularFilesButNotStagingOrSymlinks(t *testing.T) {
+	s := newTestStore(t)
+	dir := filepath.Join(s.root, testAccountA)
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	for name, data := range map[string]string{
+		"visible.txt": "1234",
+		"bad\x01name": "123456",
+		".upload-stale": "partial-data",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil { t.Fatal(err) }
+	}
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("not-accounted"), 0600); err != nil { t.Fatal(err) }
+	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(filepath.Join(dir, "subdir"), 0700); err != nil { t.Fatal(err) }
+	used, err := s.MeasureUsage(testAccountA)
+	if err != nil { t.Fatal(err) }
+	if used != 10 {
+		t.Fatalf("measured usage = %d, want 10", used)
+	}
+}
