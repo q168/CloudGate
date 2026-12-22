@@ -69,3 +69,27 @@ func (s *AccountStore) ReleaseStorageUsage(ctx context.Context, accountID string
 	}
 	return nil
 }
+
+
+// SetMeasuredStorageUsage replaces the recorded byte count with a measured
+// filesystem total during single-process startup reconciliation. Callers must
+// ensure file mutations are not being served concurrently.
+func (s *AccountStore) SetMeasuredStorageUsage(ctx context.Context, accountID string, bytes int64) error {
+	if bytes < 0 {
+		return errors.New("measured storage usage cannot be negative")
+	}
+	result, err := s.db.ExecContext(ctx,
+		"UPDATE accounts SET used_bytes = ?, updated_at = ? WHERE id = ?",
+		bytes, s.now().UTC().Unix(), accountID)
+	if err != nil {
+		return fmt.Errorf("reconcile storage usage: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows != 1 {
+		return ErrAccountNotFound
+	}
+	return nil
+}
