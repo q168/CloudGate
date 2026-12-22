@@ -99,3 +99,39 @@ func (s *Store) ListFiles(accountID string) ([]FileInfo, error) {
 	}
 	return result, nil
 }
+
+
+// MeasureUsage counts every regular, non-staging file in an account directory.
+// Unlike ListFiles, it deliberately does not filter by user-visible filename,
+// so unexpected regular files cannot silently escape quota reconciliation.
+func (s *Store) MeasureUsage(accountID string) (int64, error) {
+	dir, err := s.userDir(accountID, false)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, fmt.Errorf("read account directory for usage measurement: %w", err)
+	}
+	var total int64
+	for _, entry := range entries {
+		if len(entry.Name()) >= 8 && entry.Name()[:8] == ".upload-" {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return 0, fmt.Errorf("inspect account entry for usage measurement: %w", err)
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if info.Size() < 0 || total > int64(^uint64(0)>>1)-info.Size() {
+			return 0, errors.New("account storage usage overflow")
+		}
+		total += info.Size()
+	}
+	return total, nil
+}
