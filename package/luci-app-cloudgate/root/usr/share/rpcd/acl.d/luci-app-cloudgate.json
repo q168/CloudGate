@@ -1,0 +1,10 @@
+{
+  "luci-app-cloudgate": {
+    "description": "CloudGate read-only service status",
+    "read": {
+      "ubus": {
+        "cloudgate": ["status"]
+      }
+    }
+  }
+}
