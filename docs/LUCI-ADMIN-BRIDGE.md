@@ -2,7 +2,7 @@
 
 ## Current state
 
-The LuCI package still exposes only the read-only `cloudgate.status` rpcd method. The Go package now builds and installs a separate `/usr/libexec/rpcd/cloudgate_admin` executable helper. Its first implementation supports only `login`, `logout`, and `accounts`, forwarding them to fixed backend routes. The helper is deliberately not added to the LuCI ACL yet, so browser callers cannot invoke it. No browser code may call the backend listener directly: the listener is bound to `127.0.0.1:9080`, which is not a browser-reachable management endpoint. Do not broaden the status ACL as a shortcut.
+The LuCI package still exposes only the read-only `cloudgate.status` rpcd method. The Go package now builds and installs a separate `/usr/libexec/rpcd/cloudgate_admin` executable helper. Its current implementation supports ten fixed methods: `login`, `logout`, `accounts`, `quota_set`, `password_reset`, `closures`, `closure_review`, `audit`, `role_set`, and `password_reveal`, forwarding them to fixed backend routes. The helper is deliberately not added to the LuCI ACL yet, so browser callers cannot invoke it. No browser code may call the backend listener directly: the listener is bound to `127.0.0.1:9080`, which is not a browser-reachable management endpoint. Do not broaden the status ACL as a shortcut.
 
 ## Required trust model
 
@@ -25,8 +25,15 @@ The future bridge must preserve these boundaries:
 | `login` | `POST /auth/login` | Implemented in helper; not ACL-exposed |
 | `logout` | `POST /auth/logout` | Implemented in helper; not ACL-exposed |
 | `accounts` | `GET /admin/accounts` | Implemented in helper; not ACL-exposed |
+| `quota_set` | `PUT /admin/accounts/{id}/quota` | Implemented in helper; not ACL-exposed |
+| `password_reset` | `POST /admin/accounts/{id}/password` | Implemented in helper; not ACL-exposed |
+| `closures` | `GET /admin/closures` | Implemented in helper; not ACL-exposed |
+| `closure_review` | `POST /admin/closures/{id}/approve` or `/reject` | Implemented in helper; not ACL-exposed |
+| `audit` | `GET /admin/audit` | Implemented in helper; not ACL-exposed |
+| `role_set` | `PUT /admin/accounts/{id}/role` | Implemented in helper; not ACL-exposed |
+| `password_reveal` | `GET /admin/accounts/{id}/password` | Implemented in helper; not ACL-exposed |
 
-The helper rejects unknown methods and JSON fields, caps input at 8 KiB and output at 1 MiB, uses a fixed loopback origin, disables proxy environment use and redirects, and avoids logging request or response bodies. Unit tests cover the method list, malformed/unknown/oversized input, login forwarding, bearer forwarding, pagination bounds, and suppression of backend error bodies. These tests have been authored but have not yet been run against the pinned OpenWrt build environment.
+The helper rejects unknown methods and JSON fields, caps input at 8 KiB and output at 1 MiB, uses a fixed loopback origin, disables proxy environment use and redirects, and avoids logging request or response bodies. Unit tests cover the method list, malformed/unknown/oversized input, login forwarding, bearer forwarding, pagination bounds, all seven administrator route mappings, ID/role/decision/quota validation, and suppression of backend error bodies. These tests have been authored but have not yet been run against the pinned OpenWrt build environment.
 
 ## Planned method surface
 
@@ -43,7 +50,7 @@ The helper rejects unknown methods and JSON fields, caps input at 8 KiB and outp
 | `role_set` | `PUT /admin/accounts/{id}/role` | superadmin |
 | `password_reveal` | `GET /admin/accounts/{id}/password` | superadmin |
 
-The remaining planned operations are quota changes, password reset/reveal, closure review, audit listing, and role changes. They are not implemented in the helper yet. The bridge must not expose file-content endpoints, arbitrary backend paths, account registration, bootstrap operations, or generic shell execution.
+All listed administrator operations are now routed by the helper, but authorization remains enforced by the backend on every call. `role_set` and `password_reveal` still require superadmin authorization in the backend. The helper's method allowlist is not a grant of privileges. The bridge must not expose file-content endpoints, arbitrary backend paths, account registration, bootstrap operations, or generic shell execution.
 
 ## Implementation gate
 
