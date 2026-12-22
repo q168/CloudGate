@@ -49,8 +49,9 @@ func (s *AccountStore) Role(ctx context.Context, accountID string) (string, erro
 	return role, nil
 }
 
-// GrantRole permits only an existing superadmin to grant or change roles.
-// Initial superadmin provisioning is intentionally an offline bootstrap step.
+// GrantRole permits only an existing superadmin to grant, change, or revoke roles.
+// The special role "user" removes the account_roles row. Initial superadmin
+// provisioning is intentionally an offline bootstrap step.
 func (s *AccountStore) GrantRole(ctx context.Context, actorID, subjectID, role string) error {
 	if role != "user" && role != "admin" && role != "superadmin" {
 		return ErrInvalidRole
