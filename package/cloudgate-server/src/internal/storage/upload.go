@@ -13,9 +13,9 @@ var ErrUploadTooLarge = errors.New("upload exceeds size limit")
 
 // FileInfo is a safe metadata view; it never exposes an on-disk path.
 type FileInfo struct {
-	Name string
-	Size int64
-	ModifiedAt time.Time
+	Name string `json:"name"`
+	Size int64 `json:"size"`
+	ModifiedAt time.Time `json:"modified_at"`
 }
 
 // SaveFile stages an upload inside the account directory, enforces maxBytes,
