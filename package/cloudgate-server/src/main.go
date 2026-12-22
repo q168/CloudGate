@@ -46,6 +46,12 @@ func main() {
 	var adminRoutes http.Handler = unavailable
 	var authRoutes http.Handler = unavailable
 	if mountErr := verifyPersistentMount(*dataDir, "/proc/self/mountinfo"); mountErr == nil {
+		// Only after proving this is the exact mounted data filesystem, lock
+		// its root down. OpenSQLite and the file store require a private root;
+		// never chmod a fallback directory on the router overlay.
+		if chmodErr := os.Chmod(*dataDir, 0700); chmodErr != nil {
+			log.Fatalf("secure CloudGate data directory permissions: %v", chmodErr)
+		}
 		db, dbErr := store.OpenSQLite(context.Background(), filepath.Join(*dataDir, "cloudgate.db"))
 		if dbErr != nil { log.Fatalf("open CloudGate database: %v", dbErr) }
 		migrationFS, fsErr := embeddedMigrations()
