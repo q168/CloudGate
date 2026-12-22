@@ -17,8 +17,10 @@ func TestListAdvertisesOnlyImplementedMethods(t *testing.T) {
 	if _, ok := methods["login"]; !ok {
 		t.Fatal("login method missing")
 	}
-	if _, ok := methods["accounts"]; !ok {
-		t.Fatal("accounts method missing")
+	for _, name := range []string{"login", "logout", "accounts", "quota_set", "password_reset", "closures", "closure_review", "audit", "role_set", "password_reveal"} {
+		if _, ok := methods[name]; !ok {
+			t.Errorf("%s method missing", name)
+		}
 	}
 }
 
