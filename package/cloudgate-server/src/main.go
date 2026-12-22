@@ -8,7 +8,6 @@ import (
 	"flag"
 	"errors"
 	"log"
-	"math"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -152,16 +151,9 @@ func reconcileStorageUsage(ctx context.Context, accounts *store.AccountStore, fi
 			return fmt.Errorf("list accounts for storage reconciliation: %w", err)
 		}
 		for _, item := range items {
-			entries, err := files.ListFiles(item.ID)
+			total, err := files.MeasureUsage(item.ID)
 			if err != nil {
 				return fmt.Errorf("measure account %s storage: %w", item.ID, err)
-			}
-			var total int64
-			for _, entry := range entries {
-				if entry.Size < 0 || total > math.MaxInt64-entry.Size {
-					return fmt.Errorf("storage size overflow for account %s", item.ID)
-				}
-				total += entry.Size
 			}
 			if err := accounts.SetMeasuredStorageUsage(ctx, item.ID, total); err != nil {
 				return fmt.Errorf("record measured usage for account %s: %w", item.ID, err)
