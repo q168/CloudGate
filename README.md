@@ -37,9 +37,9 @@ docs/
 
 ## Development status
 
-The repository now includes the initial account persistence layer, bearer-session login/logout, administrator account/password operations, encrypted local password viewing for the superadmin, and audit records. Registration HTTP endpoints, rate limiting, HTTPS ingress, LuCI screens, openNDS integration, and the cloud-drive API remain under development. These are not yet a complete deployable product.
+The repository now includes SQLite-backed registration and bearer-session authentication, independent consent records, login throttling, administrator account/password/quota/role operations, account-closure review, audited superadmin password viewing, and a per-account file API with quota accounting. The LuCI package currently provides a read-only service status page; its administrator RPC bridge is specified but not yet implemented. HTTPS ingress, openNDS integration, full cloud-drive UX (folders, rename, previews and streaming playback), cross-compilation, and on-device validation remain incomplete. This is an active development repository, not yet a complete deployable product.
 
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for milestones and acceptance criteria.
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/SECURITY.md](docs/SECURITY.md), and [docs/LUCI-ADMIN-BRIDGE.md](docs/LUCI-ADMIN-BRIDGE.md) for implementation status and security requirements.
 
 ## Safety
 
