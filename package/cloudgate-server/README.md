@@ -7,14 +7,14 @@ Implemented in the current development branch:
 - SQLite database initialization and transactional migrations.
 - Mainland mobile-number validation, Argon2id login hashes, random sessions and UUIDs.
 - Bearer-session login/logout and self-service password-change endpoints.
-- Administrator account listing, password reset, session revocation, audit listing, and superadmin-only password viewing.
+- Administrator account listing, password reset, session revocation, role management by superadmins, audit listing, and superadmin-only password viewing.
 - Password-view copies are AES-256-GCM encrypted; the key is stored at `/etc/cloudgate/password.key` with restrictive permissions, outside the user-data mount.
 - One-time superadmin bootstrap using `-bootstrap-admin-phone`; the generated temporary password is printed once and must be changed after first login.
 - Atomic storage quota reservation/release primitives. A zero quota disables storage; concurrent reservations cannot exceed the configured positive quota.
 - Per-account filesystem primitives under UUID-named directories, with strict account-ID/name validation, private directory/file permissions, no-follow file opens, no-overwrite creation, and regular-file-only deletion.
 - Authenticated `GET /files`, `PUT /files/{name}`, `GET /files/{name}`, and `DELETE /files/{name}` endpoints. The file-list response also includes the account quota and current usage. Uploads are staged before publication, capped at 32 MiB, reject empty bodies, reserve the exact byte count against the account quota, and roll back reservations if publication fails. Deletion releases the recorded file size from quota; a failed quota reconciliation conservatively leaves usage charged. File identity is derived exclusively from the bearer session, and every file operation requires an active storage-consent grant.
 
-The listener defaults to `127.0.0.1:9080`. The current service has consent-aware registration, bounded process-local login/registration throttling and a two-slot Argon2 concurrency cap, but no HTTPS ingress, openNDS FAS adapter, or LuCI screens. File upload/download remains loopback-only and must not be exposed directly to guest networks. Do not expose it to guest networks or use credential endpoints without a trusted HTTPS layer.
+The listener defaults to `127.0.0.1:9080`. The current service has consent-aware registration, bounded process-local login/registration throttling and a two-slot Argon2 concurrency cap, but no HTTPS ingress, openNDS FAS adapter, or interactive LuCI administration screens; the LuCI package currently provides a read-only service-status page. File upload/download remains loopback-only and must not be exposed directly to guest networks. Do not expose it to guest networks or use credential endpoints without a trusted HTTPS layer.
 
 The storage package tests cover account isolation, traversal/name rejection, symlink rejection, no-overwrite creation, upload size limits, empty-file rejection, exact quota reservation callbacks, and rollback on publication failure. HTTP integration tests cover authenticated upload/list/download/delete, cross-account denial, revoked storage consent, quota exhaustion, and empty/oversized uploads. The Go tests have been authored but have not yet been run in the current environment because dependency downloads were unavailable. No target IPK or RAX3000M hardware validation is claimed.
 
@@ -25,3 +25,6 @@ Administrator quota management: `PUT /admin/accounts/{id}/quota` accepts `{"quot
 ## Registration API
 
 `POST /auth/register` accepts a mainland China mobile number, password, and three separate consent booleans (`wifi_terms`, `storage_terms`, `privacy_notice`). All three must be true. The server assigns the consent document version (`1`) and persists each grant independently; clients cannot submit or override the version. Registration does not verify phone ownership and does not send SMS. Registration is limited to 5 attempts per source IP per hour. Login is limited to 10 attempts per source IP and 8 attempts per phone per 10 minutes. Limits are process-local and reset on restart; forwarded headers are ignored. Registration and login share a two-slot Argon2 semaphore to cap concurrent memory-hard operations on the router. Keep the service loopback-only until trusted HTTPS ingress and deployment-specific proxy handling are implemented.
+
+
+Administrator role management: `PUT /admin/accounts/{id}/role` accepts `{"role":"admin"}` or `{"role":"superadmin"}`. The caller must have an active superadmin role; ordinary admins receive 403. Role changes and `account.role_changed` audit records are committed together. Invalid roles are rejected with 400. Initial superadmin provisioning remains an offline bootstrap operation.
