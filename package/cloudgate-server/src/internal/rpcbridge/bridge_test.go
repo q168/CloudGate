@@ -44,6 +44,17 @@ func TestRejectInvalidBearerTokenCharacters(t *testing.T) {
 	}
 }
 
+func TestPasswordValidationMatchesBackendByteBounds(t *testing.T) {
+	if !validPassword("123456789012") {
+		t.Fatal("12-byte password rejected")
+	}
+	for _, password := range []string{"short", strings.Repeat("x", 129)} {
+		if validPassword(password) {
+			t.Fatalf("accepted password with %d bytes", len(password))
+		}
+	}
+}
+
 func TestRejectMalformedUnknownAndOversizedInput(t *testing.T) {
 	bridge := newForTest("http://127.0.0.1:1", http.DefaultClient)
 	cases := []string{
