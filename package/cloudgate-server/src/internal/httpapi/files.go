@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"net/url"
 
 	"github.com/q168/CloudGate/cloudgate-server/internal/storage"
@@ -24,6 +25,7 @@ func (api FileAPI) Handler() http.Handler {
 	mux.HandleFunc("GET /files", api.list)
 	mux.HandleFunc("PUT /files/{name}", api.upload)
 	mux.HandleFunc("GET /files/{name}", api.download)
+	mux.HandleFunc("DELETE /files/{name}", api.remove)
 	return mux
 }
 
@@ -88,6 +90,33 @@ func (api FileAPI) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"name": name, "size": n})
+}
+
+func (api FileAPI) remove(w http.ResponseWriter, r *http.Request) {
+	actor, ok := api.authenticate(w, r)
+	if !ok { return }
+	size, err := api.Files.RemoveFile(actor.ID, r.PathValue("name"))
+	if err != nil {
+		if errors.Is(err, storage.ErrInvalidFileName) {
+			http.Error(w, "invalid file name", http.StatusBadRequest)
+			return
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "file deletion failed", http.StatusInternalServerError)
+		return
+	}
+	if size > 0 {
+		if err := api.Accounts.ReleaseStorageUsage(r.Context(), actor.ID, size); err != nil {
+			// The file is already gone. Keeping usage charged is conservative:
+			// it can reduce available quota, but can never grant excess storage.
+			http.Error(w, "file deleted but quota reconciliation is required", http.StatusInternalServerError)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (api FileAPI) download(w http.ResponseWriter, r *http.Request) {
