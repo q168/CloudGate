@@ -169,16 +169,17 @@ func (b *Bridge) request(ctx context.Context, method, path, token string, payloa
 	if err != nil || len(data) > maxOutputBytes {
 		return nil, errors.New("invalid backend response")
 	}
-	var object map[string]json.RawMessage
-	if err := json.Unmarshal(data, &object); err != nil || object == nil {
-		return nil, errors.New("invalid backend response")
-	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// Do not parse or forward backend error bodies; they may contain diagnostics.
 		result, _ := json.Marshal(map[string]any{"error": "backend request rejected", "status": resp.StatusCode})
 		return result, nil
 	}
 	if len(data) == 0 {
 		return json.RawMessage(`{}`), nil
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil || object == nil {
+		return nil, errors.New("invalid backend response")
 	}
 	return json.RawMessage(data), nil
 }
