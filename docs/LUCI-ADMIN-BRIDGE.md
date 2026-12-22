@@ -2,7 +2,7 @@
 
 ## Current state
 
-The LuCI package still exposes only the read-only `cloudgate.status` rpcd method. The Go package now builds and installs a separate `/usr/libexec/rpcd/cloudgate-admin` executable helper. Its first implementation supports only `login`, `logout`, and `accounts`, forwarding them to fixed backend routes. The helper is deliberately not added to the LuCI ACL yet, so browser callers cannot invoke it. No browser code may call the backend listener directly: the listener is bound to `127.0.0.1:9080`, which is not a browser-reachable management endpoint. Do not broaden the status ACL as a shortcut.
+The LuCI package still exposes only the read-only `cloudgate.status` rpcd method. The Go package now builds and installs a separate `/usr/libexec/rpcd/cloudgate_admin` executable helper. Its first implementation supports only `login`, `logout`, and `accounts`, forwarding them to fixed backend routes. The helper is deliberately not added to the LuCI ACL yet, so browser callers cannot invoke it. No browser code may call the backend listener directly: the listener is bound to `127.0.0.1:9080`, which is not a browser-reachable management endpoint. Do not broaden the status ACL as a shortcut.
 
 ## Required trust model
 
