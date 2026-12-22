@@ -100,6 +100,9 @@ func TestFileAPIRejectsOversizedAndQuotaExceededUploads(t *testing.T) {
 	api, token, _, accountID, cleanup := newFileAPITest(t)
 	defer cleanup()
 	handler := api.Handler()
+	if got := callFileAPI(handler, http.MethodPut, "/files/empty.bin", token, "").Code; got != http.StatusBadRequest {
+		t.Fatalf("empty upload status = %d", got)
+	}
 	if got := callFileAPI(handler, http.MethodPut, "/files/large.bin", token, strings.Repeat("x", 17)).Code; got != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversized upload status = %d", got)
 	}
