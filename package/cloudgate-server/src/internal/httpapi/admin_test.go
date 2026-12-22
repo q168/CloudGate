@@ -31,8 +31,6 @@ func newAdminAPITest(t *testing.T) (http.Handler, string, string, string, func()
 	if err != nil { t.Fatal(err) }
 	admin, err := accounts.Register(ctx, "13800138042", "ordinary-admin-password", grants)
 	if err != nil { t.Fatal(err) }
-	target, err := accounts.Register(ctx, "13800138043", "target-account-password", grants)
-	if err != nil { t.Fatal(err) }
 	now := time.Now().Unix()
 	if _, err := db.ExecContext(ctx, "INSERT INTO account_roles(account_id,role,granted_at) VALUES(?,?,?)", super.ID, "superadmin", now); err != nil { t.Fatal(err) }
 	if _, err := db.ExecContext(ctx, "INSERT INTO account_roles(account_id,role,granted_at) VALUES(?,?,?)", admin.ID, "admin", now); err != nil { t.Fatal(err) }
