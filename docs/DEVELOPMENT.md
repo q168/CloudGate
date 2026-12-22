@@ -33,15 +33,19 @@
 - [x] Add bearer-session login/logout, self-service password change, and server-side administrator authorization for admin endpoints.
 - [x] Add consent-aware registration HTTP endpoint; server controls the three consent document versions.
 - [x] Add bounded process-local registration/login throttling (registration: 5 per source IP per hour; login: 10 per source IP and 8 per phone per 10 minutes).
+- [x] Add account-closure request/review workflow; approval disables login and revokes sessions without deleting account or data.
+- [x] Add administrator quota and role changes with audit records; protect the last active superadmin from demotion.
 - [x] Cap concurrent Argon2 registration/login operations at two to bound memory pressure on the router.
 - [ ] Add HTTPS ingress; keep credentials inaccessible until trusted HTTPS termination is verified.
 - [ ] Test concurrent registration and session invalidation.
 
 ### M3 — Browser cloud drive
-- [ ] Per-user UUID directories and strict authorization.
-- [ ] Streaming multi-file upload with progress and server-side quotas.
-- [ ] List, download, rename, folder creation, delete, image preview, video streaming.
-- [ ] Concurrent upload, disk-full, read-only, unplug, and traversal tests.
+- [x] Per-user UUID directories and session-derived account authorization.
+- [x] Streaming single-file upload with size limits and atomic quota reservation.
+- [x] List, download, and delete file API with server-side quota accounting.
+- [ ] Browser multi-file upload UI with progress.
+- [ ] Rename, folder creation, image preview, and video streaming.
+- [ ] Run concurrent upload, disk-full, read-only, unplug, and traversal tests on the target.
 
 ### M4 — openNDS integration
 - [ ] Verify installed openNDS version and FAS protocol on the target firmware.
@@ -49,10 +53,12 @@
 - [ ] Verify unauthenticated isolation and session expiry behavior.
 
 ### M5 — LuCI administration
-- [ ] Service status, storage health, user management, quota settings.
-- [ ] Wi-Fi policy, consent versioning, and audit log.
-- [x] Restrict current admin API routes to authenticated administrators; password reveal is superadmin-only.
-- [ ] Build the LuCI views and ACLs.
+- [x] Initial read-only service status page and restricted rpcd ACL.
+- [x] Restrict backend admin API routes to authenticated administrators; password reveal and role changes are superadmin-only.
+- [x] Specify the fixed-route administrator RPC bridge trust model and HTTPS gate.
+- [ ] Implement and test the RPC bridge; keep write controls disabled until its protocol and secret handling are verified.
+- [ ] Build user management, quota, closure review, and audit views.
+- [ ] Add storage health, Wi-Fi policy, and consent-version management views.
 
 ### M6 — Release
 - [ ] Reproducible IPK build for RAX3000M.
