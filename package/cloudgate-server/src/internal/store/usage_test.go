@@ -51,3 +51,31 @@ func TestStorageQuotaReservationIsAtomic(t *testing.T) {
 	if err := s.ReleaseStorageUsage(ctx, created.ID, 20); err != nil { t.Fatal(err) }
 	if err := s.ReserveStorageUsage(ctx, created.ID, 20); err != nil { t.Fatalf("reservation after release: %v", err) }
 }
+
+func TestSetMeasuredStorageUsageReconcilesExactBytes(t *testing.T) {
+	ctx := context.Background()
+	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	if err != nil { t.Fatal(err) }
+	defer db.Close()
+	if err := Migrate(ctx, db, os.DirFS("../../migrations")); err != nil { t.Fatal(err) }
+	s, err := NewAccountStore(db, 24*time.Hour)
+	if err != nil { t.Fatal(err) }
+	grants := []ConsentGrant{
+		{Kind: account.ConsentWiFi, Version: "1"},
+		{Kind: account.ConsentStorage, Version: "1"},
+		{Kind: account.ConsentPrivacy, Version: "1"},
+	}
+	created, err := s.Register(ctx, "13800138009", "reconcile-storage-password", grants)
+	if err != nil { t.Fatal(err) }
+	if err := s.SetQuota(ctx, created.ID, 1000); err != nil { t.Fatal(err) }
+	if err := s.ReserveStorageUsage(ctx, created.ID, 75); err != nil { t.Fatal(err) }
+	if err := s.SetMeasuredStorageUsage(ctx, created.ID, 23); err != nil { t.Fatal(err) }
+	var used, quota int64
+	if err := db.QueryRowContext(ctx, "SELECT used_bytes,quota_bytes FROM accounts WHERE id=?", created.ID).Scan(&used,&quota); err != nil { t.Fatal(err) }
+	if used != 23 || quota != 1000 {
+		t.Fatalf("reconciled used/quota = %d/%d, want 23/1000", used, quota)
+	}
+	if err := s.SetMeasuredStorageUsage(ctx, created.ID, -1); err == nil {
+		t.Fatal("negative measured usage was accepted")
+	}
+}
