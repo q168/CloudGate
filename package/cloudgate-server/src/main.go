@@ -8,6 +8,7 @@ import (
 	"flag"
 	"errors"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -71,6 +72,9 @@ func main() {
 		removedStaging, cleanupErr := fileStore.CleanupStagedUploads()
 		if cleanupErr != nil { log.Fatalf("clean abandoned CloudGate uploads: %v", cleanupErr) }
 		if removedStaging > 0 { log.Printf("removed %d abandoned upload staging files", removedStaging) }
+		if err := reconcileStorageUsage(context.Background(), accountStore, fileStore); err != nil {
+			log.Fatalf("reconcile CloudGate storage usage: %v", err)
+		}
 		if *bootstrapPhone != "" {
 			randomPassword := make([]byte, 24)
 			if _, err := rand.Read(randomPassword); err != nil { log.Fatalf("generate bootstrap password: %v", err) }
@@ -131,5 +135,40 @@ func main() {
 	log.Printf("CloudGate diagnostic service listening on %s", *listen)
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("HTTP server: %v", err)
+	}
+}
+
+
+// reconcileStorageUsage runs before HTTP routes are enabled, so the measured
+// filesystem totals cannot race with uploads or deletes. Missing user
+// directories measure as zero; quota limits and all account/file records stay
+// intact. Any unreadable account directory aborts startup rather than silently
+// undercounting storage.
+func reconcileStorageUsage(ctx context.Context, accounts *store.AccountStore, files *storage.Store) error {
+	const pageSize = 200
+	for offset := 0; ; offset += pageSize {
+		items, err := accounts.ListAccounts(ctx, pageSize, offset)
+		if err != nil {
+			return fmt.Errorf("list accounts for storage reconciliation: %w", err)
+		}
+		for _, item := range items {
+			entries, err := files.ListFiles(item.ID)
+			if err != nil {
+				return fmt.Errorf("measure account %s storage: %w", item.ID, err)
+			}
+			var total int64
+			for _, entry := range entries {
+				if entry.Size < 0 || total > math.MaxInt64-entry.Size {
+					return fmt.Errorf("storage size overflow for account %s", item.ID)
+				}
+				total += entry.Size
+			}
+			if err := accounts.SetMeasuredStorageUsage(ctx, item.ID, total); err != nil {
+				return fmt.Errorf("record measured usage for account %s: %w", item.ID, err)
+			}
+		}
+		if len(items) < pageSize {
+			return nil
+		}
 	}
 }
