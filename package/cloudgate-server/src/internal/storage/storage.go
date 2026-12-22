@@ -146,24 +146,32 @@ func (s *Store) OpenFile(accountID, name string) (*os.File, error) {
 
 // DeleteFile removes a regular file from the specified account directory.
 // It refuses symlinks and never accepts directory components in the name.
-func (s *Store) DeleteFile(accountID, name string) error {
+func (s *Store) RemoveFile(accountID, name string) (int64, error) {
 	if !validName(name) {
-		return ErrInvalidFileName
+		return 0, ErrInvalidFileName
 	}
 	dir, err := s.userDir(accountID, false)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	path := filepath.Join(dir, name)
 	info, err := os.Lstat(path)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return errors.New("refusing to delete a non-regular account file")
+		return 0, errors.New("refusing to delete a non-regular account file")
 	}
+	size := info.Size()
 	if err := os.Remove(path); err != nil {
-		return fmt.Errorf("delete account file: %w", err)
+		return 0, fmt.Errorf("delete account file: %w", err)
 	}
-	return nil
+	return size, nil
+}
+
+// DeleteFile removes a regular file without exposing its size to callers that
+// do not maintain storage accounting.
+func (s *Store) DeleteFile(accountID, name string) error {
+	_, err := s.RemoveFile(accountID, name)
+	return err
 }
