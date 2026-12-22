@@ -59,7 +59,7 @@ func (api FileAPI) list(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "file listing unavailable", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"files": items})
+	writeJSON(w, http.StatusOK, map[string]any{"files": items, "quota_bytes": actor.QuotaBytes, "used_bytes": actor.UsedBytes})
 }
 
 func (api FileAPI) upload(w http.ResponseWriter, r *http.Request) {
