@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -138,7 +139,7 @@ func (b *Bridge) Call(ctx context.Context, method string, input io.Reader) (json
 		if err := decodeInput(input, &args); err != nil {
 			return nil, err
 		}
-		if args.Phone == "" || len(args.Phone) > 32 || args.Password == "" || len(args.Password) > 1024 {
+		if args.Phone == "" || len(args.Phone) > 32 || !validPassword(args.Password) {
 			return nil, errors.New("invalid credentials input")
 		}
 		return b.request(ctx, http.MethodPost, "/auth/login", "", args)
@@ -209,6 +210,10 @@ func (b *Bridge) Call(ctx context.Context, method string, input io.Reader) (json
 	default:
 		return nil, errors.New("method not allowed")
 	}
+}
+
+func validPassword(password string) bool {
+	return utf8.ValidString(password) && len(password) >= 12 && len(password) <= 128
 }
 
 func validID(id string) bool {
