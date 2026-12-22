@@ -92,8 +92,16 @@ func (api AdminAPI) setQuota(w http.ResponseWriter, r *http.Request) {
 	actor, _ := r.Context().Value(actorContextKey{}).(string)
 	if actor == "" { http.Error(w, "unauthorized", http.StatusUnauthorized); return }
 	if err := api.Accounts.SetAccountQuota(r.Context(), actor, r.PathValue("id"), request.QuotaBytes); err != nil {
-		if errors.Is(err, store.ErrAccountNotFound) { http.Error(w, "account not found", http.StatusNotFound); return }
-		http.Error(w, "invalid quota or operation", http.StatusBadRequest)
+		switch {
+		case errors.Is(err, store.ErrAccountNotFound):
+			http.Error(w, "account not found", http.StatusNotFound)
+		case errors.Is(err, store.ErrInvalidQuota):
+			http.Error(w, "invalid quota", http.StatusBadRequest)
+		case errors.Is(err, store.ErrAdminRequired):
+			http.Error(w, "forbidden", http.StatusForbidden)
+		default:
+			http.Error(w, "internal error", http.StatusInternalServerError)
+		}
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
