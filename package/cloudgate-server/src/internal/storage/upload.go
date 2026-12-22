@@ -42,8 +42,8 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 	if copyErr == nil { copyErr = tmp.Sync() }
 	closeErr := tmp.Close()
 	if copyErr != nil { return n, fmt.Errorf("stage upload: %w", copyErr) }
-	if n == 0 { return 0, ErrEmptyUpload }
 	if closeErr != nil { return n, fmt.Errorf("close staged upload: %w", closeErr) }
+	if n == 0 { return 0, ErrEmptyUpload }
 	if err := reserve(n); err != nil { return n, err }
 	target := filepath.Join(dir, name)
 	if err := os.Link(tmpName, target); err != nil {
