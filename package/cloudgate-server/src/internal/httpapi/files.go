@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/q168/CloudGate/cloudgate-server/internal/storage"
 	"github.com/q168/CloudGate/cloudgate-server/internal/store"
@@ -114,4 +113,3 @@ func (api FileAPI) download(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-var _ = strings.Builder{}
