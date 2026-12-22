@@ -179,17 +179,19 @@ return view.extend({
 							}).catch(function(err) { message(err.message || _('Password reset failed'), true); });
 						}, 'cbi-button')
 					]);
-					if (identity && identity.role === 'superadmin') {
-						actions.appendChild(button(_('Grant admin'), function() {
+					if (identity && identity.role === 'superadmin' && account.id !== identity.account_id) {
+						if (account.role !== 'admin' && account.role !== 'superadmin') actions.appendChild(button(_('Grant admin'), function() {
 							if (!confirm(_('Grant administrator privileges to this account?'))) return;
 							return roleRPC(token, account.id, 'admin').then(checked).then(loadAccounts)
 								.catch(function(err) { message(err.message || _('Role update failed'), true); });
 						}, 'cbi-button'));
-						actions.appendChild(button(_('Grant superadmin'), function() {
+						if (account.role !== 'superadmin') actions.appendChild(button(_('Grant superadmin'), function() {
 							if (!confirm(_('Grant superadmin privileges? This grants access to sensitive administration functions.'))) return;
 							return roleRPC(token, account.id, 'superadmin').then(checked).then(loadAccounts)
 								.catch(function(err) { message(err.message || _('Role update failed'), true); });
 						}, 'cbi-button'));
+					}
+					if (identity && identity.role === 'superadmin') {
 						actions.appendChild(button(_('Reveal password'), function() {
 							if (!confirm(_('Reveal this account’s currently stored password copy? This action is audited.'))) return;
 							return revealRPC(token, account.id).then(checked).then(function(result) {
