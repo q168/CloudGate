@@ -196,8 +196,8 @@ return view.extend({
 							if (!confirm(_('Reveal this account’s currently stored password copy? This action is audited.'))) return;
 							return revealRPC(token, account.id).then(checked).then(function(result) {
 								if (typeof result.password !== 'string') throw new Error(_('Password is unavailable'));
-							alert(_('Password for %s:').format(account.phone || account.id) + '\\n\\n' + result.password);
-							result.password = '';
+								alert(_('Password for %s:').format(account.phone || account.id) + '\\n\\n' + result.password);
+								result.password = '';
 						}).catch(function(err) { message(err.message || _('Password reveal denied'), true); });
 					}, 'cbi-button'));
 					}
