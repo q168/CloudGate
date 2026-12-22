@@ -20,6 +20,10 @@ var closuresRPC = rpcCall('closures', [ 'token' ], { requests: [] });
 var reviewClosureRPC = rpcCall('closure_review', [ 'token', 'request_id', 'decision' ]);
 var auditRPC = rpcCall('audit', [ 'token', 'limit', 'offset' ], { events: [] });
 
+function utf8ByteLength(value) {
+	return unescape(encodeURIComponent(value)).length;
+}
+
 function checked(result) {
 	if (result && result.status && result.status >= 400)
 		throw new Error(_('Request rejected (HTTP %d)').format(result.status));
@@ -104,7 +108,7 @@ return view.extend({
 			content.appendChild(E('h3', {}, _('Change temporary password')));
 			content.appendChild(password.node);
 			content.appendChild(button(_('Update password'), function() {
-				if (new TextEncoder().encode(password.input.value).length < 12 ||
+				if (utf8ByteLength(password.input.value) < 12 ||
 					new TextEncoder().encode(password.input.value).length > 128) {
 					message(_('Password must be 12–128 UTF-8 bytes.'), true);
 					return;
@@ -171,7 +175,7 @@ return view.extend({
 						}, 'cbi-button'),
 						newPassword,
 						button(_('Reset password'), function() {
-							var bytes = new TextEncoder().encode(newPassword.value).length;
+							var bytes = utf8ByteLength(newPassword.value);
 							if (bytes < 12 || bytes > 128) { message(_('Password must be 12–128 UTF-8 bytes.'), true); return; }
 							return resetRPC(token, account.id, newPassword.value, true).then(checked).then(function() {
 								newPassword.value = '';
@@ -190,6 +194,14 @@ return view.extend({
 							return roleRPC(token, account.id, 'superadmin').then(checked).then(loadAccounts)
 								.catch(function(err) { message(err.message || _('Role update failed'), true); });
 						}, 'cbi-button'));
+					}
+					if (identity && identity.role === 'superadmin' && account.id !== identity.account_id &&
+						(account.role === 'admin' || account.role === 'superadmin')) {
+						actions.appendChild(button(_('Revoke administrator role'), function() {
+							if (!confirm(_('Remove administrator privileges from this account? The account will remain active as a normal user.'))) return;
+							return roleRPC(token, account.id, 'user').then(checked).then(loadAccounts)
+								.catch(function(err) { message(err.message || _('Role revocation failed'), true); });
+						}, 'cbi-button-negative'));
 					}
 					if (identity && identity.role === 'superadmin') {
 						actions.appendChild(button(_('Reveal password'), function() {
