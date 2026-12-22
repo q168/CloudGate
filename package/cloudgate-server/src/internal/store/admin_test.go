@@ -94,3 +94,45 @@ func TestSuperadminRoleGrantIsAudited(t *testing.T) {
 	}
 }
 
+
+
+func TestCannotDemoteLastActiveSuperadmin(t *testing.T) {
+	ctx := context.Background()
+	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	if err != nil { t.Fatal(err) }
+	defer db.Close()
+	if err := Migrate(ctx, db, os.DirFS("../../migrations")); err != nil { t.Fatal(err) }
+	accounts, err := NewAccountStore(db, 24*time.Hour)
+	if err != nil { t.Fatal(err) }
+	grants := []ConsentGrant{
+		{Kind: account.ConsentWiFi, Version: "1"},
+		{Kind: account.ConsentStorage, Version: "1"},
+		{Kind: account.ConsentPrivacy, Version: "1"},
+	}
+	first, err := accounts.Register(ctx, "13800138007", "first-superadmin-password", grants)
+	if err != nil { t.Fatal(err) }
+	second, err := accounts.Register(ctx, "13800138008", "second-superadmin-password", grants)
+	if err != nil { t.Fatal(err) }
+	if _, err := db.ExecContext(ctx,
+		"INSERT INTO account_roles(account_id,role,granted_at) VALUES(?,?,?)",
+		first.ID, "superadmin", time.Now().Unix()); err != nil { t.Fatal(err) }
+
+	if err := accounts.GrantRole(ctx, first.ID, first.ID, "admin"); err != ErrLastSuperadmin {
+		t.Fatalf("demoting the last superadmin: got %v, want ErrLastSuperadmin", err)
+	}
+	role, err := accounts.Role(ctx, first.ID)
+	if err != nil || role != "superadmin" {
+		t.Fatalf("first superadmin role changed unexpectedly: role=%q err=%v", role, err)
+	}
+
+	if err := accounts.GrantRole(ctx, first.ID, second.ID, "superadmin"); err != nil {
+		t.Fatalf("grant second superadmin: %v", err)
+	}
+	if err := accounts.GrantRole(ctx, first.ID, first.ID, "admin"); err != nil {
+		t.Fatalf("demotion should succeed when another active superadmin exists: %v", err)
+	}
+	role, err = accounts.Role(ctx, second.ID)
+	if err != nil || role != "superadmin" {
+		t.Fatalf("second superadmin role=%q err=%v", role, err)
+	}
+}
