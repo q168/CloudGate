@@ -17,6 +17,7 @@ var (
 	ErrAdminRequired = errors.New("administrator privileges required")
 	ErrInvalidQuota = errors.New("quota cannot be negative")
 	ErrInvalidRole = errors.New("invalid administrator role")
+	ErrLastSuperadmin = errors.New("cannot remove the last active superadmin")
 )
 
 type AdminAccount struct {
@@ -61,6 +62,24 @@ func (s *AccountStore) GrantRole(ctx context.Context, actorID, subjectID, role s
 	if err := tx.QueryRowContext(ctx, "SELECT r.role FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE r.account_id=? AND r.role='superadmin' AND a.status='active'", actorID).Scan(&actorRole); err != nil {
 		if errors.Is(err, sql.ErrNoRows) { return ErrSuperadminRequired }
 		return fmt.Errorf("verify superadmin: %w", err)
+	}
+	// Refuse to demote the final active superadmin. Check inside the same
+	// transaction as the role update so the guard and change share a DB snapshot.
+	if role != "superadmin" {
+		var currentRole string
+		err := tx.QueryRowContext(ctx, "SELECT r.role FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE r.account_id=? AND a.status='active'", subjectID).Scan(&currentRole)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("load subject role: %w", err)
+		}
+		if currentRole == "superadmin" {
+			var count int
+			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE r.role='superadmin' AND a.status='active'").Scan(&count); err != nil {
+				return fmt.Errorf("count active superadmins: %w", err)
+			}
+			if count <= 1 {
+				return ErrLastSuperadmin
+			}
+		}
 	}
 	now := s.now().UTC().Unix()
 	result, err := tx.ExecContext(ctx,
