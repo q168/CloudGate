@@ -11,8 +11,8 @@ import (
 
 func TestListAdvertisesOnlyImplementedMethods(t *testing.T) {
 	methods := List()
-	if len(methods) != 9 {
-		t.Fatalf("expected 9 methods, got %d", len(methods))
+	if len(methods) != 10 {
+		t.Fatalf("expected 10 methods, got %d", len(methods))
 	}
 	if _, ok := methods["login"]; !ok {
 		t.Fatal("login method missing")
