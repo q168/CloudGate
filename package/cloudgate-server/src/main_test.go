@@ -10,6 +10,15 @@ import (
 	"testing"
 )
 
+func testMountIdentity(t *testing.T, dataDir, mountInfo string) string {
+	t.Helper()
+	identity, err := persistentMountIdentity(dataDir, mountInfo)
+	if err != nil {
+		t.Fatalf("persistentMountIdentity() error = %v", err)
+	}
+	return identity
+}
+
 type fakeReadinessDB struct {
 	err error
 	calls int
@@ -22,7 +31,7 @@ func (db *fakeReadinessDB) PingContext(context.Context) error {
 
 func TestReadinessHandlerRejectsUninitializedServices(t *testing.T) {
 	db := &fakeReadinessDB{}
-	handler := readinessHandler("/missing", "/missing/mountinfo", false, db)
+	handler := readinessHandler("/missing", "/missing/mountinfo", "", false, db)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if recorder.Code != http.StatusServiceUnavailable {
@@ -40,7 +49,7 @@ func TestReadinessHandlerRejectsMissingPersistentMount(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := &fakeReadinessDB{}
-	handler := readinessHandler(dataDir, writeMountInfo(t, ""), true, db)
+	handler := readinessHandler(dataDir, writeMountInfo(t, ""), "expected-mounted-device", true, db)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if recorder.Code != http.StatusServiceUnavailable {
@@ -59,7 +68,7 @@ func TestReadinessHandlerRejectsDatabaseFailure(t *testing.T) {
 	}
 	mountInfo := writeMountInfo(t, "36 25 8:1 / "+dataDir+" rw - ext4 /dev/sda1 rw\n")
 	db := &fakeReadinessDB{err: errors.New("database unavailable")}
-	handler := readinessHandler(dataDir, mountInfo, true, db)
+	handler := readinessHandler(dataDir, mountInfo, testMountIdentity(t, dataDir, mountInfo), true, db)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if recorder.Code != http.StatusServiceUnavailable {
@@ -86,5 +95,28 @@ func TestReadinessHandlerReturnsReadyOnlyAfterAllChecks(t *testing.T) {
 	}
 	if db.calls != 1 {
 		t.Fatalf("database ping calls=%d, want 1", db.calls)
+	}
+}
+
+func TestReadinessHandlerRejectsReplacementMount(t *testing.T) {
+	root := t.TempDir()
+	dataDir := filepath.Join(root, "cloudgate")
+	if err := os.Mkdir(dataDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	mountInfo := writeMountInfo(t, "36 25 8:1 / "+dataDir+" rw - ext4 /dev/sda1 rw\n")
+	expected := testMountIdentity(t, dataDir, mountInfo)
+	db := &fakeReadinessDB{}
+	handler := readinessHandler(dataDir, mountInfo, expected, true, db)
+	if err := os.WriteFile(mountInfo, []byte("91 25 8:2 / "+dataDir+" rw - ext4 /dev/sdb1 rw\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status=%d, want 503 for replacement mount", recorder.Code)
+	}
+	if db.calls != 0 {
+		t.Fatalf("database ping calls=%d, want 0 for replacement mount", db.calls)
 	}
 }
