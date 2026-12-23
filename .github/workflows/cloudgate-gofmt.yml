@@ -1,13 +1,20 @@
-name: CloudGate Go Formatter
+name: CloudGate Go Formatter and Validation
 
 on:
+  push:
+    branches:
+      - develop
+    paths:
+      - ".github/workflows/cloudgate-gofmt.yml"
+      - "package/cloudgate-server/src/**/*.go"
+      - "package/cloudgate-server/src/*.go"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  format:
+  format-and-test:
     if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     steps:
@@ -19,17 +26,46 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.23.x"
+          cache: true
+          cache-dependency-path: package/cloudgate-server/src/go.sum
       - name: Format Go sources
         working-directory: package/cloudgate-server/src
         run: gofmt -w .
       - name: Commit formatting changes
         run: |
-          if git diff --quiet; then
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package/cloudgate-server/src
+            git commit -m "style(cloudgate-server): apply gofmt"
+            git push origin HEAD:develop
+          else
             echo "All Go files are already formatted."
-            exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package/cloudgate-server/src
-          git commit -m "style(cloudgate-server): apply gofmt"
-          git push origin HEAD:develop
+      - name: Run unit tests
+        working-directory: package/cloudgate-server/src
+        env:
+          CGO_ENABLED: "1"
+        run: go test ./...
+      - name: Run race detector
+        working-directory: package/cloudgate-server/src
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race ./...
+      - name: Run go vet
+        working-directory: package/cloudgate-server/src
+        env:
+          CGO_ENABLED: "1"
+        run: go vet ./...
+      - name: Install ARM64 C toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Build ARM64 binaries with SQLite cgo enabled
+        working-directory: package/cloudgate-server/src
+        env:
+          CGO_ENABLED: "1"
+          GOOS: linux
+          GOARCH: arm64
+          CC: aarch64-linux-gnu-gcc
+        run: |
+          go build -trimpath -o /tmp/cloudgate-server-arm64 .
+          go build -trimpath -o /tmp/cloudgate-admin-arm64 ./cmd/cloudgate-admin
