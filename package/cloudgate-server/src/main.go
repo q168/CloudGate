@@ -125,7 +125,7 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ready\\n"))
+		_, _ = w.Write([]byte("ready\n"))
 	})
 
 	server := &http.Server{
