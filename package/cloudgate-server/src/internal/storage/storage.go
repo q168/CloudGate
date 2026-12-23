@@ -139,7 +139,7 @@ type Store struct {
 }
 
 // lockAccount serializes mutations within one account while allowing unrelated
-// accounts to make progress concurrently. The fixed stripe array is bounded.
+// accounts to make progress concurrently in the common case. The fixed stripe array is bounded; hash collisions can serialize unrelated accounts.
 func (s *Store) lockAccount(accountID string) func() {
 	index := 0
 	for i := 0; i < len(accountID); i++ {
