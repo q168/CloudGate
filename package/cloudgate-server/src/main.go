@@ -39,6 +39,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	var readinessDB interface{ PingContext(context.Context) error }
+	var startupMountIdentity string
 	servicesReady := false
 
 	// Keep diagnostics available when the data disk is absent, but never
@@ -50,6 +51,10 @@ func main() {
 	var authRoutes http.Handler = unavailable
 	var fileRoutes http.Handler = unavailable
 	if mountErr := verifyPersistentMount(*dataDir, "/proc/self/mountinfo"); mountErr == nil {
+		startupMountIdentity, err = persistentMountIdentity(*dataDir, "/proc/self/mountinfo")
+		if err != nil {
+			log.Fatalf("identify CloudGate persistent mount: %v", err)
+		}
 		// Only after proving this is the exact mounted data filesystem, lock
 		// its root down. OpenSQLite and the file store require a private root;
 		// never chmod a fallback directory on the router overlay.
@@ -106,7 +111,7 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok\n"))
 	})
-	mux.Handle("GET /readyz", readinessHandler(*dataDir, "/proc/self/mountinfo", servicesReady, readinessDB))
+	mux.Handle("GET /readyz", readinessHandler(*dataDir, "/proc/self/mountinfo", startupMountIdentity, servicesReady, readinessDB))
 
 	server := &http.Server{
 		Addr:              *listen,
@@ -144,15 +149,21 @@ type readinessPinger interface {
 
 // readinessHandler reports ready only after service initialization, exact
 // persistent-mount verification, and a successful bounded database ping.
-func readinessHandler(dataDir, mountInfoPath string, servicesReady bool, db readinessPinger) http.Handler {
+func readinessHandler(dataDir, mountInfoPath, expectedMountIdentity string, servicesReady bool, db readinessPinger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !servicesReady || db == nil {
+		if !servicesReady || db == nil || expectedMountIdentity == "" {
 			http.Error(w, "CloudGate services are not initialized", http.StatusServiceUnavailable)
 			return
 		}
-		if mountErr := verifyPersistentMount(dataDir, mountInfoPath); mountErr != nil {
-			log.Printf("persistent storage not ready: %v", mountErr)
-			http.Error(w, "persistent storage is not ready", http.StatusServiceUnavailable)
+		currentMountIdentity, mountErr := persistentMountIdentity(dataDir, mountInfoPath)
+		if mountErr != nil || currentMountIdentity != expectedMountIdentity {
+			log.Printf("persistent storage mount identity is not ready: %v", mountErr)
+			http.Error(w, "persistent storage is not mounted as expected", http.StatusServiceUnavailable)
+			return
+		}
+		info, statErr := os.Lstat(dataDir)
+		if statErr != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+			http.Error(w, "persistent storage is not secure", http.StatusServiceUnavailable)
 			return
 		}
 		pingCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
