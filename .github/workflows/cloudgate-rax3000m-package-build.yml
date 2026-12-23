@@ -66,8 +66,11 @@ jobs:
           cp -a package/cloudgate-server/. openwrt/package/cloudgate-server/
           mkdir -p openwrt/feeds/luci/applications/luci-app-cloudgate
           cp -a package/luci-app-cloudgate/. openwrt/feeds/luci/applications/luci-app-cloudgate/
+          # OpenWrt's feed scanner discovers package Makefiles by this signature.
+          printf '\\n# call BuildPackage - OpenWrt buildroot signature\\n' >> openwrt/feeds/luci/applications/luci-app-cloudgate/Makefile
           test -s openwrt/package/cloudgate-server/Makefile
           test -s openwrt/feeds/luci/applications/luci-app-cloudgate/Makefile
+          grep -F 'call BuildPackage' openwrt/feeds/luci/applications/luci-app-cloudgate/Makefile
 
       - name: Reindex pinned LuCI feed and install CloudGate
         working-directory: openwrt
@@ -106,7 +109,7 @@ jobs:
         run: |
           set -eu
           mkdir -p reports
-          find openwrt/bin/packages -type f \( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' \) -print | sort | tee reports/ipks.txt
+          find openwrt/bin/packages -type f \\( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' \\) -print | sort | tee reports/ipks.txt
           test "$(wc -l < reports/ipks.txt)" -eq 2
           cp openwrt/.config reports/build-config.txt
           git -C openwrt rev-parse HEAD > reports/target-commit.txt
