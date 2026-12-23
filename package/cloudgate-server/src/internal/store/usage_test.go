@@ -14,7 +14,7 @@ import (
 
 func TestStorageQuotaReservationIsAtomic(t *testing.T) {
 	ctx := context.Background()
-	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	db, err := OpenSQLite(ctx, filepath.Join(privateTestDir(t), "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestStorageQuotaReservationIsAtomic(t *testing.T) {
 
 func TestSetMeasuredStorageUsageReconcilesExactBytes(t *testing.T) {
 	ctx := context.Background()
-	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	db, err := OpenSQLite(ctx, filepath.Join(privateTestDir(t), "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
