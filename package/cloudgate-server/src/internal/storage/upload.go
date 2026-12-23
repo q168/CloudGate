@@ -32,7 +32,7 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 	if !validName(name) {
 		return 0, ErrInvalidFileName
 	}
-	if src == nil || maxBytes <= 0 || reserve == nil || release == nil {
+	if src == nil || maxBytes <= 0 || maxBytes == int64(^uint64(0)>>1) || reserve == nil || release == nil {
 		return 0, errors.New("source, positive size limit, and quota callbacks are required")
 	}
 
@@ -43,7 +43,7 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 	defer syscall.Close(dirFD)
 
 	var tmpName string
-	var tmpFD int
+	tmpFD := -1
 	for attempt := 0; attempt < 8; attempt++ {
 		var random [16]byte
 		if _, err := rand.Read(random[:]); err != nil {
