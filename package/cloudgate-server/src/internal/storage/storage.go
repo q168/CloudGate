@@ -20,20 +20,6 @@ var (
 	uuidPattern         = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 )
 
-// syncDirectory makes directory-entry changes durable before quota accounting
-// is committed. The data mount is expected to be a local filesystem such as ext4.
-func syncDirectory(path string) error {
-	dir, err := os.Open(path)
-	if err != nil {
-		return fmt.Errorf("open directory for sync: %w", err)
-	}
-	defer dir.Close()
-	if err := dir.Sync(); err != nil {
-		return fmt.Errorf("sync directory: %w", err)
-	}
-	return nil
-}
-
 // readDirFD enumerates entries from a duplicated directory descriptor. It
 // does not resolve the directory again through its original pathname.
 func readDirFD(fd int) ([]os.DirEntry, error) {
@@ -212,26 +198,6 @@ func (s *Store) openUserDirFD(accountID string, create bool) (int, error) {
 func syncDirectoryFD(fd int) error {
 	if err := syscall.Fsync(fd); err != nil { return fmt.Errorf("sync directory: %w", err) }
 	return nil
-}
-
-func (s *Store) userDir(accountID string, create bool) (string, error) {
-	if !uuidPattern.MatchString(accountID) {
-		return "", ErrInvalidAccountID
-	}
-	dir := filepath.Join(s.root, accountID)
-	if create {
-		if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-			return "", fmt.Errorf("create account storage directory: %w", err)
-		}
-	}
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return "", err
-	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return "", errors.New("account storage path is not a private real directory")
-	}
-	return dir, nil
 }
 
 // ErrStorageStateUncertain means a file operation failed and its rollback
