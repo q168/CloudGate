@@ -147,35 +147,47 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 }
 
 // ListFiles returns metadata for regular files only; internal staging files
-// are never exposed. Symlinks and directories are skipped.
+// are never exposed. Every entry is opened relative to the pinned directory
+// descriptor with O_NOFOLLOW, so symlinks are skipped rather than followed.
 func (s *Store) ListFiles(accountID string) ([]FileInfo, error) {
-	dir, err := s.userDir(accountID, false)
+	dirFD, err := s.openUserDirFD(accountID, false)
 	if errors.Is(err, os.ErrNotExist) {
 		return []FileInfo{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(dir)
+	defer syscall.Close(dirFD)
+	entries, err := readDirFD(dirFD)
 	if err != nil {
 		return nil, fmt.Errorf("list account files: %w", err)
 	}
 	result := make([]FileInfo, 0, len(entries))
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".upload-") {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".upload-") || !validName(name) {
 			continue
 		}
-		if !validName(entry.Name()) {
+		fd, err := syscall.Openat(dirFD, name, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
+		if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ELOOP) {
 			continue
 		}
-		info, err := entry.Info()
 		if err != nil {
-			return nil, fmt.Errorf("inspect account file: %w", err)
+			return nil, fmt.Errorf("open account entry: %w", err)
+		}
+		file := os.NewFile(uintptr(fd), name)
+		info, statErr := file.Stat()
+		closeErr := file.Close()
+		if statErr != nil {
+			return nil, fmt.Errorf("inspect account file: %w", statErr)
+		}
+		if closeErr != nil {
+			return nil, fmt.Errorf("close account file: %w", closeErr)
 		}
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		result = append(result, FileInfo{Name: entry.Name(), Size: info.Size(), ModifiedAt: info.ModTime().UTC()})
+		result = append(result, FileInfo{Name: name, Size: info.Size(), ModifiedAt: info.ModTime().UTC()})
 	}
 	return result, nil
 }
@@ -184,25 +196,39 @@ func (s *Store) ListFiles(accountID string) ([]FileInfo, error) {
 // Unlike ListFiles, it deliberately does not filter by user-visible filename,
 // so unexpected regular files cannot silently escape quota reconciliation.
 func (s *Store) MeasureUsage(accountID string) (int64, error) {
-	dir, err := s.userDir(accountID, false)
+	dirFD, err := s.openUserDirFD(accountID, false)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	}
 	if err != nil {
 		return 0, err
 	}
-	entries, err := os.ReadDir(dir)
+	defer syscall.Close(dirFD)
+	entries, err := readDirFD(dirFD)
 	if err != nil {
 		return 0, fmt.Errorf("read account directory for usage measurement: %w", err)
 	}
 	var total int64
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".upload-") {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".upload-") {
 			continue
 		}
-		info, err := entry.Info()
+		fd, err := syscall.Openat(dirFD, name, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
+		if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ELOOP) {
+			continue
+		}
 		if err != nil {
-			return 0, fmt.Errorf("inspect account entry for usage measurement: %w", err)
+			return 0, fmt.Errorf("open account entry for usage measurement: %w", err)
+		}
+		file := os.NewFile(uintptr(fd), name)
+		info, statErr := file.Stat()
+		closeErr := file.Close()
+		if statErr != nil {
+			return 0, fmt.Errorf("inspect account entry for usage measurement: %w", statErr)
+		}
+		if closeErr != nil {
+			return 0, fmt.Errorf("close account entry after usage measurement: %w", closeErr)
 		}
 		if !info.Mode().IsRegular() {
 			continue
