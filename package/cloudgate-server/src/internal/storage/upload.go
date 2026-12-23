@@ -32,6 +32,8 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 	if !validName(name) {
 		return 0, ErrInvalidFileName
 	}
+	unlock := s.lockAccount(accountID)
+	defer unlock()
 	if src == nil || maxBytes <= 0 || maxBytes == int64(^uint64(0)>>1) || reserve == nil || release == nil {
 		return 0, errors.New("source, positive size limit, and quota callbacks are required")
 	}
