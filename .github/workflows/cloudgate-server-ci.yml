@@ -1,0 +1,84 @@
+name: CloudGate Server CI
+
+on:
+  push:
+    branches:
+      - develop
+    paths:
+      - "package/cloudgate-server/**"
+      - ".github/workflows/cloudgate-server-ci.yml"
+  pull_request:
+    paths:
+      - "package/cloudgate-server/**"
+      - ".github/workflows/cloudgate-server-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudgate-server-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Go tests and race detector
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: package/cloudgate-server/src
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache: true
+          cache-dependency-path: package/cloudgate-server/src/go.sum
+      - name: Verify formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            printf 'Go files need gofmt:\n%s\n' "$unformatted"
+            exit 1
+          fi
+      - name: Run unit tests
+        env:
+          CGO_ENABLED: "1"
+        run: go test ./...
+      - name: Run race detector
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race ./...
+      - name: Run go vet
+        env:
+          CGO_ENABLED: "1"
+        run: go vet ./...
+
+  arm64:
+    name: Linux ARM64 cross-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache: true
+          cache-dependency-path: package/cloudgate-server/src/go.sum
+      - name: Install ARM64 C toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Build ARM64 binaries with SQLite cgo enabled
+        working-directory: package/cloudgate-server/src
+        env:
+          CGO_ENABLED: "1"
+          GOOS: linux
+          GOARCH: arm64
+          CC: aarch64-linux-gnu-gcc
+        run: |
+          go build -trimpath -o /tmp/cloudgate-server-arm64 .
+          go build -trimpath -o /tmp/cloudgate-admin-arm64 ./cmd/cloudgate-admin
