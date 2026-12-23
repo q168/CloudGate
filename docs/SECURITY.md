@@ -29,3 +29,12 @@ The login verifier remains Argon2id. A separate AES-256-GCM ciphertext is mainta
 ## Authentication resource controls
 
 Registration and login are protected by bounded process-local fixed-window counters. Registration is capped at five requests per socket source IP per hour. Login is capped at ten requests per source IP and eight attempts per phone per ten minutes. Forwarded IP headers are ignored because no trusted proxy is configured. Argon2 work is additionally limited to two concurrent operations to constrain memory pressure on the 512 MiB target router. These are per-process controls, not distributed limits, and reset on restart.
+
+
+## Persistent data mount lifecycle
+
+- Startup verifies that the configured data directory is an exact mount point before opening the database or file store.
+- Every stateful `/auth`, `/admin`, and `/files` request rechecks the mount and private directory permissions. If the disk is unmounted, these routes fail closed with HTTP 503.
+- The service records the mount identity at startup (mount ID, device number, filesystem root/type/source). Replacing or remounting a different filesystem at the same path does not restore service; restart CloudGate after confirming the intended disk is mounted.
+- `/healthz` remains a process liveness check. `/readyz` checks whether a mount currently exists; neither endpoint replaces the per-request guard.
+- There remains a small time-of-check/time-of-use window between checking mountinfo and the filesystem operation. Production hardening should use directory file descriptors/openat-style operations and explicit mount lifecycle supervision; abrupt hardware removal must still be tested on the target kernel and filesystem.
