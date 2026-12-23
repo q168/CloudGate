@@ -196,3 +196,15 @@ func TestMeasureUsageCountsAllRegularFilesButNotStagingOrSymlinks(t *testing.T) 
 		t.Fatalf("measured usage = %d, want 10", used)
 	}
 }
+
+
+func TestOpenAndRemoveUsePrivateDirectoryFD(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.CreateFile(testAccountA, "fd-safe.bin", strings.NewReader("payload")); err != nil { t.Fatal(err) }
+	f, err := s.OpenFile(testAccountA, "fd-safe.bin")
+	if err != nil { t.Fatal(err) }
+	got, err := io.ReadAll(f); _ = f.Close()
+	if err != nil || string(got) != "payload" { t.Fatalf("read=%q err=%v", got, err) }
+	n, err := s.RemoveFile(testAccountA, "fd-safe.bin")
+	if err != nil || n != int64(len("payload")) { t.Fatalf("remove=%d err=%v", n, err) }
+}
