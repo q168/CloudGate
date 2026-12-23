@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"net/http"
 	"path/filepath"
 	"strings"
 )
@@ -56,6 +57,26 @@ func verifyPersistentMount(dataDir, mountInfoPath string) error {
 		return fmt.Errorf("read mount table: %w", err)
 	}
 	return errors.New("data directory is not an exact mount point")
+}
+
+
+// persistentMountGuard revalidates the exact persistent mount and its private
+// directory permissions before every stateful API request. This prevents
+// requests after a normal unmount from falling through to the overlay
+// directory underneath the mount point. It deliberately fails closed.
+func persistentMountGuard(dataDir, mountInfoPath string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := verifyPersistentMount(dataDir, mountInfoPath); err != nil {
+			http.Error(w, "persistent storage is not mounted", http.StatusServiceUnavailable)
+			return
+		}
+		info, err := os.Lstat(dataDir)
+		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+			http.Error(w, "persistent storage is not secure", http.StatusServiceUnavailable)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Linux mountinfo escapes whitespace and backslashes using octal sequences.
