@@ -7,8 +7,20 @@ import (
 	"testing"
 )
 
+func privateTestDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp(t.TempDir(), "private-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestOpenSQLiteCreatesPrivateDatabase(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateTestDir(t)
 	path := filepath.Join(dir, "cloudgate.db")
 	db, err := OpenSQLite(context.Background(), path)
 	if err != nil {
