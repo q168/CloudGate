@@ -84,6 +84,19 @@ func persistentMountIdentity(dataDir, mountInfoPath string) (string, error) {
 // directory underneath the mount point. It deliberately fails closed.
 func persistentMountGuard(dataDir, mountInfoPath string, next http.Handler) http.Handler {
 	expectedIdentity, startupErr := persistentMountIdentity(dataDir, mountInfoPath)
+	if startupErr != nil {
+		return persistentMountGuardForIdentity(dataDir, mountInfoPath, "", next)
+	}
+	return persistentMountGuardForIdentity(dataDir, mountInfoPath, expectedIdentity, next)
+}
+
+// persistentMountGuardForIdentity enforces the mount identity captured before
+// database initialization. It must not silently adopt a replacement mount.
+func persistentMountGuardForIdentity(dataDir, mountInfoPath, expectedIdentity string, next http.Handler) http.Handler {
+	startupErr := error(nil)
+	if expectedIdentity == "" {
+		startupErr = errors.New("persistent mount identity was not established at startup")
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		currentIdentity, err := persistentMountIdentity(dataDir, mountInfoPath)
 		if startupErr != nil || err != nil || currentIdentity != expectedIdentity {
