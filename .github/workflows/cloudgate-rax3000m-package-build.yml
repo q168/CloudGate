@@ -37,7 +37,7 @@ jobs:
         run: |
           set -eu
           test "$(git remote get-url origin)" = "https://github.com/q168/openwrt-rax3000m"
-          test "$(git branch --show-current)" = "rax3000m-25.12.7-fix"
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/rax3000m-25.12.7-fix | cut -f1)"
           printf 'Target commit: '
           git rev-parse HEAD
 
@@ -94,7 +94,7 @@ jobs:
         run: |
           set -eu
           mkdir -p reports
-          find openwrt/bin/packages -type f \\( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' \\) -print | sort | tee reports/ipks.txt
+          find openwrt/bin/packages -type f \( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' \) -print | sort | tee reports/ipks.txt
           test "$(wc -l < reports/ipks.txt)" -eq 2
           cp openwrt/.config reports/build-config.txt
           git -C openwrt rev-parse HEAD > reports/target-commit.txt
