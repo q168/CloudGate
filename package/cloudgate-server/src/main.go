@@ -97,7 +97,7 @@ func main() {
 		servicesReady = true
 		defer db.Close()
 	} else {
-		log.Printf("administrator API disabled until persistent storage is mounted: %v", mountErr)
+		log.Printf("administrator, authentication, and file APIs remain disabled because persistent storage was not mounted at process startup; mount the intended disk and restart CloudGate: %v", mountErr)
 	}
 	guardedAdmin := persistentMountGuardForIdentity(*dataDir, "/proc/self/mountinfo", startupMountIdentity, adminRoutes)
 	guardedAuth := persistentMountGuardForIdentity(*dataDir, "/proc/self/mountinfo", startupMountIdentity, authRoutes)
