@@ -28,7 +28,7 @@ type FileInfo struct {
 // SaveFile stages and publishes an upload relative to a pinned account
 // directory descriptor. The staging file and final name therefore remain
 // anchored to the same directory even if a path component is replaced.
-func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, reserve func(int64) error, release func(int64) error) (int64, error) {
+func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, reserve func(int64) error, release func(int64) error) (written int64, retErr error) {
 	if !validName(name) {
 		return 0, ErrInvalidFileName
 	}
@@ -75,7 +75,13 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 	}
 	defer func() {
 		if stagingExists {
-			_ = cleanupStage()
+			if cleanupErr := cleanupStage(); cleanupErr != nil {
+				if retErr == nil {
+					retErr = fmt.Errorf("%w: remove abandoned upload staging file: %v", ErrStorageStateUncertain, cleanupErr)
+				} else {
+					retErr = fmt.Errorf("%w: upload failed (%v); staging cleanup also failed: %v", ErrStorageStateUncertain, retErr, cleanupErr)
+				}
+			}
 		}
 	}()
 
