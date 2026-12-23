@@ -109,6 +109,9 @@ func (s *Store) CleanupStagedUploads() (int, error) {
 			if errors.Is(err, syscall.ENOENT) {
 				continue
 			}
+			if errors.Is(err, syscall.ELOOP) {
+				continue
+			}
 			if err != nil {
 				_ = syscall.Close(accountFD)
 				return removed, fmt.Errorf("open upload staging entry: %w", err)
