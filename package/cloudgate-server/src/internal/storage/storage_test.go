@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -197,6 +198,44 @@ func TestMeasureUsageCountsAllRegularFilesButNotStagingOrSymlinks(t *testing.T) 
 	}
 }
 
+
+func TestCreateFileRollsBackWhenDirectorySyncFails(t *testing.T) {
+	s := newTestStore(t)
+	dirFD, err := s.openUserDirFD(testAccountA, true)
+	if err != nil { t.Fatal(err) }
+	defer syscall.Close(dirFD)
+
+	calls := 0
+	n, err := createFileAt(dirFD, "sync-failure.bin", strings.NewReader("payload"), func(int) error {
+		calls++
+		if calls == 1 { return syscall.EIO }
+		return nil
+	})
+	if err == nil || errors.Is(err, ErrStorageStateUncertain) || n != 7 {
+		t.Fatalf("createFileAt = %d, %v; expected ordinary sync error after successful rollback", n, err)
+	}
+	if calls != 2 { t.Fatalf("sync callback called %d times, want 2", calls) }
+	if _, err := syscall.Openat(dirFD, "sync-failure.bin", syscall.O_RDONLY|syscall.O_NOFOLLOW, 0); !errors.Is(err, syscall.ENOENT) {
+		t.Fatalf("partial file remains after confirmed rollback: %v", err)
+	}
+}
+
+func TestCreateFileReportsUncertainStateWhenRollbackSyncFails(t *testing.T) {
+	s := newTestStore(t)
+	dirFD, err := s.openUserDirFD(testAccountA, true)
+	if err != nil { t.Fatal(err) }
+	defer syscall.Close(dirFD)
+
+	calls := 0
+	_, err = createFileAt(dirFD, "uncertain.bin", strings.NewReader("payload"), func(int) error {
+		calls++
+		return syscall.EIO
+	})
+	if !errors.Is(err, ErrStorageStateUncertain) {
+		t.Fatalf("error = %v, want ErrStorageStateUncertain", err)
+	}
+	if calls != 2 { t.Fatalf("sync callback called %d times, want 2", calls) }
+}
 
 func TestOpenAndRemoveUsePrivateDirectoryFD(t *testing.T) {
 	s := newTestStore(t)
