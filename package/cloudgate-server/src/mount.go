@@ -60,13 +60,33 @@ func verifyPersistentMount(dataDir, mountInfoPath string) error {
 }
 
 
+
+func persistentMountIdentity(dataDir, mountInfoPath string) (string, error) {
+	if err := verifyPersistentMount(dataDir, mountInfoPath); err != nil { return "", err }
+	file, err := os.Open(mountInfoPath)
+	if err != nil { return "", fmt.Errorf("open mount table: %w", err) }
+	defer file.Close()
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) < 7 { continue }
+		separator := -1
+		for i, field := range fields { if field == "-" { separator = i; break } }
+		if separator < 6 || separator+2 >= len(fields) || unescapeMountField(fields[4]) != dataDir { continue }
+		return strings.Join([]string{fields[0], fields[2], unescapeMountField(fields[3]), fields[4], fields[separator+1], unescapeMountField(fields[separator+2])}, "|"), nil
+	}
+	if err := scanner.Err(); err != nil { return "", fmt.Errorf("read mount table: %w", err) }
+	return "", errors.New("data directory is not an exact mount point")
+}
 // persistentMountGuard revalidates the exact persistent mount and its private
 // directory permissions before every stateful API request. This prevents
 // requests after a normal unmount from falling through to the overlay
 // directory underneath the mount point. It deliberately fails closed.
 func persistentMountGuard(dataDir, mountInfoPath string, next http.Handler) http.Handler {
+	expectedIdentity, startupErr := persistentMountIdentity(dataDir, mountInfoPath)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := verifyPersistentMount(dataDir, mountInfoPath); err != nil {
+		currentIdentity, err := persistentMountIdentity(dataDir, mountInfoPath)
+		if startupErr != nil || err != nil || currentIdentity != expectedIdentity {
 			http.Error(w, "persistent storage is not mounted", http.StatusServiceUnavailable)
 			return
 		}
