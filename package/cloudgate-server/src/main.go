@@ -106,27 +106,7 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok\n"))
 	})
-	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		if !servicesReady || readinessDB == nil {
-			http.Error(w, "CloudGate services are not initialized", http.StatusServiceUnavailable)
-			return
-		}
-		if mountErr := verifyPersistentMount(*dataDir, "/proc/self/mountinfo"); mountErr != nil {
-			log.Printf("persistent storage not ready: %v", mountErr)
-			http.Error(w, "persistent storage is not ready", http.StatusServiceUnavailable)
-			return
-		}
-		pingCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
-		if err := readinessDB.PingContext(pingCtx); err != nil {
-			log.Printf("CloudGate database not ready: %v", err)
-			http.Error(w, "CloudGate database is not ready", http.StatusServiceUnavailable)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ready\n"))
-	})
+	mux.Handle("GET /readyz", readinessHandler(*dataDir, "/proc/self/mountinfo", servicesReady, readinessDB))
 
 	server := &http.Server{
 		Addr:              *listen,
@@ -155,6 +135,38 @@ func main() {
 	}
 }
 
+
+// readinessPinger is the minimal database capability required by the readiness
+// endpoint. Keeping it narrow makes the failure modes independently testable.
+type readinessPinger interface {
+	PingContext(context.Context) error
+}
+
+// readinessHandler reports ready only after service initialization, exact
+// persistent-mount verification, and a successful bounded database ping.
+func readinessHandler(dataDir, mountInfoPath string, servicesReady bool, db readinessPinger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !servicesReady || db == nil {
+			http.Error(w, "CloudGate services are not initialized", http.StatusServiceUnavailable)
+			return
+		}
+		if mountErr := verifyPersistentMount(dataDir, mountInfoPath); mountErr != nil {
+			log.Printf("persistent storage not ready: %v", mountErr)
+			http.Error(w, "persistent storage is not ready", http.StatusServiceUnavailable)
+			return
+		}
+		pingCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := db.PingContext(pingCtx); err != nil {
+			log.Printf("CloudGate database not ready: %v", err)
+			http.Error(w, "CloudGate database is not ready", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ready\\n"))
+	})
+}
 
 // reconcileStorageUsage runs before HTTP routes are enabled, so the measured
 // filesystem totals cannot race with uploads or deletes. Missing user
