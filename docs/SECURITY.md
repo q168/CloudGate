@@ -42,7 +42,8 @@ Registration and login are protected by bounded process-local fixed-window count
 
 ## Filesystem operation boundary
 
-- Core create/open/delete operations resolve the storage root and account directory through directory file descriptors with `O_DIRECTORY` and `O_NOFOLLOW`, then operate relative to the pinned account directory using `openat`/`unlinkat`.
-- Upload staging/publication and startup reconciliation still contain path-based operations and require the same dirfd treatment before claiming full TOCTOU resistance.
+- Create/open/delete, upload staging/publication, startup staging cleanup, file listing, and quota reconciliation resolve the account directory through a pinned directory descriptor and use descriptor-relative operations with `O_NOFOLLOW`.
+- Upload publication uses a same-directory hard link via `/proc/self/fd/<dirfd>` to preserve no-replace semantics while remaining anchored to the pinned directory. Upload therefore requires procfs to be mounted; if it is unavailable, publication fails closed.
+- Remaining path-based operations are limited to initial validation/opening of the configured storage root and non-request startup mount verification. Physical disk removal and filesystem behavior still require target-device testing.
 - Uploads/deletes should fail closed on `EROFS`; `ENOSPC`/`EDQUOT` are reported as insufficient storage. Validate these errno mappings on the target Linux/OpenWrt filesystem.
 - Hardware removal can still invalidate open descriptors and interrupt in-flight I/O. The service must return errors and never interpret them as successful persistence; physical unplug/replug testing remains mandatory.
