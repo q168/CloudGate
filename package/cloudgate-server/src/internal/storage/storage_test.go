@@ -238,6 +238,17 @@ func TestCreateFileReportsUncertainStateWhenRollbackSyncFails(t *testing.T) {
 	if calls != 2 { t.Fatalf("sync callback called %d times, want 2", calls) }
 }
 
+func TestOpenFileRejectsFIFOWithoutBlocking(t *testing.T) {
+	s := newTestStore(t)
+	dir := filepath.Join(s.root, testAccountA)
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	fifo := filepath.Join(dir, "pipe")
+	if err := syscall.Mkfifo(fifo, 0600); err != nil { t.Fatal(err) }
+	if _, err := s.OpenFile(testAccountA, "pipe"); err == nil {
+		t.Fatal("OpenFile accepted a FIFO as a regular file")
+	}
+}
+
 func TestOpenAndRemoveUsePrivateDirectoryFD(t *testing.T) {
 	s := newTestStore(t)
 	if _, err := s.CreateFile(testAccountA, "fd-safe.bin", strings.NewReader("payload")); err != nil { t.Fatal(err) }
