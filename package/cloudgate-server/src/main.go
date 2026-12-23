@@ -99,9 +99,9 @@ func main() {
 	} else {
 		log.Printf("administrator API disabled until persistent storage is mounted: %v", mountErr)
 	}
-	guardedAdmin := persistentMountGuard(*dataDir, "/proc/self/mountinfo", adminRoutes)
-	guardedAuth := persistentMountGuard(*dataDir, "/proc/self/mountinfo", authRoutes)
-	guardedFiles := persistentMountGuard(*dataDir, "/proc/self/mountinfo", fileRoutes)
+	guardedAdmin := persistentMountGuardForIdentity(*dataDir, "/proc/self/mountinfo", startupMountIdentity, adminRoutes)
+	guardedAuth := persistentMountGuardForIdentity(*dataDir, "/proc/self/mountinfo", startupMountIdentity, authRoutes)
+	guardedFiles := persistentMountGuardForIdentity(*dataDir, "/proc/self/mountinfo", startupMountIdentity, fileRoutes)
 	mux.Handle("/admin/", guardedAdmin)
 	mux.Handle("/auth/", guardedAuth)
 	mux.Handle("/files", guardedFiles)
