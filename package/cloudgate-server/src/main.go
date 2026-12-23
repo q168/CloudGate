@@ -156,8 +156,13 @@ func readinessHandler(dataDir, mountInfoPath, expectedMountIdentity string, serv
 			return
 		}
 		currentMountIdentity, mountErr := persistentMountIdentity(dataDir, mountInfoPath)
-		if mountErr != nil || currentMountIdentity != expectedMountIdentity {
-			log.Printf("persistent storage mount identity is not ready: %v", mountErr)
+		if mountErr != nil {
+			log.Printf("persistent storage mount is not ready: %v", mountErr)
+			http.Error(w, "persistent storage is not mounted as expected", http.StatusServiceUnavailable)
+			return
+		}
+		if currentMountIdentity != expectedMountIdentity {
+			log.Printf("persistent storage mount identity changed after startup")
 			http.Error(w, "persistent storage is not mounted as expected", http.StatusServiceUnavailable)
 			return
 		}
