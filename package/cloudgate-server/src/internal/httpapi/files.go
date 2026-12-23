@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"net/url"
+	"syscall"
 
 	"github.com/q168/CloudGate/cloudgate-server/internal/account"
 	"github.com/q168/CloudGate/cloudgate-server/internal/storage"
@@ -94,6 +95,10 @@ func (api FileAPI) upload(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "empty uploads are not allowed", http.StatusBadRequest)
 		case errors.Is(err, store.ErrQuotaExceeded):
 			http.Error(w, "storage quota exceeded", http.StatusInsufficientStorage)
+		case errors.Is(err, syscall.EROFS):
+			http.Error(w, "storage is read-only", http.StatusServiceUnavailable)
+		case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
+			http.Error(w, "storage capacity exhausted", http.StatusInsufficientStorage)
 		case errors.Is(err, store.ErrAccountNotFound):
 			http.Error(w, "account unavailable", http.StatusUnauthorized)
 		default:
