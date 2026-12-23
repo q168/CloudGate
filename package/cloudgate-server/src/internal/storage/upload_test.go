@@ -89,3 +89,21 @@ func TestSaveFileRejectsEmptyFile(t *testing.T) {
 	if err != ErrEmptyUpload { t.Fatalf("error = %v, want ErrEmptyUpload", err) }
 	if reserved { t.Fatal("empty file reached quota reservation") }
 }
+
+func TestFailedUploadPublicationRetainsQuotaWhenStagingCleanupIsUncertain(t *testing.T) {
+	released := false
+	err := rollbackFailedUploadPublication(errors.New("publish I/O error"), 17,
+		func() error { return syscall.EIO },
+		func(int64) error { released = true; return nil })
+	if !errors.Is(err, ErrStorageStateUncertain) { t.Fatalf("error = %v, want uncertain storage state", err) }
+	if released { t.Fatal("quota was released before staging cleanup was durable") }
+}
+
+func TestFailedUploadPublicationReleasesQuotaAfterDurableCleanup(t *testing.T) {
+	released := int64(0)
+	err := rollbackFailedUploadPublication(os.ErrExist, 17,
+		func() error { return nil },
+		func(n int64) error { released = n; return nil })
+	if err != ErrFileExists { t.Fatalf("error = %v, want ErrFileExists", err) }
+	if released != 17 { t.Fatalf("released %d bytes, want 17", released) }
+}
