@@ -45,4 +45,3 @@ CREATE TABLE IF NOT EXISTS consent_records (
 
 CREATE INDEX IF NOT EXISTS idx_consents_account_kind
     ON consent_records(account_id, consent_kind, granted_at);
-\n
