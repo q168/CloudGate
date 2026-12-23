@@ -295,9 +295,18 @@ func (s *Store) OpenFile(accountID, name string) (*os.File, error) {
 	return file, nil
 }
 
-// DeleteFile removes a regular file from the specified account directory.
-// It refuses symlinks and never accepts directory components in the name.
+// RemoveFile deletes a regular file and returns its measured size. The
+// per-account mutation lock is held until the operation is durably synced.
 func (s *Store) RemoveFile(accountID, name string) (int64, error) {
+	return s.RemoveFileWithCallback(accountID, name, nil)
+}
+
+// RemoveFileWithCallback keeps the account mutation lock held while afterRemove
+// updates the corresponding quota record. This closes the gap where a new
+// upload could reserve quota after the file disappeared but before its old
+// usage was released. If the callback fails, the file remains deleted and the
+// caller must retain the charge; startup reconciliation repairs the overcount.
+func (s *Store) RemoveFileWithCallback(accountID, name string, afterRemove func(int64) error) (int64, error) {
 	if !validName(name) { return 0, ErrInvalidFileName }
 	unlock := s.lockAccount(accountID)
 	defer unlock()
@@ -313,6 +322,11 @@ func (s *Store) RemoveFile(accountID, name string) (int64, error) {
 	if !info.Mode().IsRegular() { return 0, errors.New("refusing to delete a non-regular account file") }
 	if err := syscall.Unlinkat(dirFD, name); err != nil { return 0, fmt.Errorf("delete account file: %w", err) }
 	if err := syncDirectoryFD(dirFD); err != nil { return info.Size(), fmt.Errorf("file removed but directory sync failed: %w", err) }
+	if info.Size() > 0 && afterRemove != nil {
+		if err := afterRemove(info.Size()); err != nil {
+			return info.Size(), fmt.Errorf("file deleted but quota reconciliation is required: %w", err)
+		}
+	}
 	return info.Size(), nil
 }
 
