@@ -34,52 +34,109 @@ func syncDirectory(path string) error {
 	return nil
 }
 
+// readDirFD enumerates entries from a duplicated directory descriptor. It
+// does not resolve the directory again through its original pathname.
+func readDirFD(fd int) ([]os.DirEntry, error) {
+	dupFD, err := syscall.Dup(fd)
+	if err != nil {
+		return nil, err
+	}
+	syscall.CloseOnExec(dupFD)
+	dir := os.NewFile(uintptr(dupFD), "directory-fd")
+	if dir == nil {
+		_ = syscall.Close(dupFD)
+		return nil, errors.New("could not wrap directory descriptor")
+	}
+	defer dir.Close()
+	return dir.ReadDir(-1)
+}
+
 // CleanupStagedUploads removes abandoned upload staging files after a clean
-// service start. It only visits valid private account directories and regular
-// files with the reserved staging prefix; user files and symlinks are untouched.
-// Call before accepting requests so no live upload can be interrupted.
+// service start. All traversal and unlink operations are relative to pinned
+// directory descriptors; symlinks are never followed.
 func (s *Store) CleanupStagedUploads() (int, error) {
-	accounts, err := os.ReadDir(s.root)
+	rootFD, err := syscall.Open(s.root, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return 0, fmt.Errorf("open storage root for cleanup: %w", err)
+	}
+	defer syscall.Close(rootFD)
+	var rootStat syscall.Stat_t
+	if err := syscall.Fstat(rootFD, &rootStat); err != nil {
+		return 0, err
+	}
+	if rootStat.Mode&syscall.S_IFMT != syscall.S_IFDIR || rootStat.Mode&0077 != 0 {
+		return 0, errors.New("storage root is not a private directory")
+	}
+	accounts, err := readDirFD(rootFD)
 	if err != nil {
 		return 0, fmt.Errorf("read storage root: %w", err)
 	}
+
 	removed := 0
 	for _, accountEntry := range accounts {
 		accountID := accountEntry.Name()
-		if !uuidPattern.MatchString(accountID) || !accountEntry.IsDir() {
+		if !uuidPattern.MatchString(accountID) {
 			continue
 		}
-		dir, err := s.userDir(accountID, false)
-		if err != nil {
-			return removed, fmt.Errorf("inspect account storage directory: %w", err)
+		accountFD, err := syscall.Openat(rootFD, accountID, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+		if errors.Is(err, syscall.ENOENT) {
+			continue
 		}
-		entries, err := os.ReadDir(dir)
 		if err != nil {
+			return removed, fmt.Errorf("open account storage directory: %w", err)
+		}
+		var accountStat syscall.Stat_t
+		if err := syscall.Fstat(accountFD, &accountStat); err != nil {
+			_ = syscall.Close(accountFD)
+			return removed, err
+		}
+		if accountStat.Mode&syscall.S_IFMT != syscall.S_IFDIR || accountStat.Mode&0077 != 0 {
+			_ = syscall.Close(accountFD)
+			return removed, errors.New("account storage directory is not private")
+		}
+		entries, err := readDirFD(accountFD)
+		if err != nil {
+			_ = syscall.Close(accountFD)
 			return removed, fmt.Errorf("read account storage directory: %w", err)
 		}
 		dirChanged := false
 		for _, entry := range entries {
-			if !strings.HasPrefix(entry.Name(), ".upload-") {
+			name := entry.Name()
+			if !strings.HasPrefix(name, ".upload-") {
 				continue
 			}
-			info, err := entry.Info()
+			fileFD, err := syscall.Openat(accountFD, name, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
+			if errors.Is(err, syscall.ENOENT) {
+				continue
+			}
 			if err != nil {
-				return removed, fmt.Errorf("inspect upload staging entry: %w", err)
+				_ = syscall.Close(accountFD)
+				return removed, fmt.Errorf("open upload staging entry: %w", err)
 			}
-			if !info.Mode().IsRegular() {
+			var fileStat syscall.Stat_t
+			statErr := syscall.Fstat(fileFD, &fileStat)
+			_ = syscall.Close(fileFD)
+			if statErr != nil {
+				_ = syscall.Close(accountFD)
+				return removed, fmt.Errorf("inspect upload staging entry: %w", statErr)
+			}
+			if fileStat.Mode&syscall.S_IFMT != syscall.S_IFREG {
 				continue
 			}
-			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+			if err := syscall.Unlinkat(accountFD, name); err != nil && !errors.Is(err, syscall.ENOENT) {
+				_ = syscall.Close(accountFD)
 				return removed, fmt.Errorf("remove abandoned upload staging file: %w", err)
 			}
 			removed++
 			dirChanged = true
 		}
 		if dirChanged {
-			if err := syncDirectory(dir); err != nil {
+			if err := syncDirectoryFD(accountFD); err != nil {
+				_ = syscall.Close(accountFD)
 				return removed, fmt.Errorf("sync cleaned account directory: %w", err)
 			}
 		}
+		_ = syscall.Close(accountFD)
 	}
 	return removed, nil
 }
@@ -132,7 +189,16 @@ func (s *Store) openUserDirFD(accountID string, create bool) (int, error) {
 	if st.Mode&syscall.S_IFMT != syscall.S_IFDIR || st.Mode&0077 != 0 { syscall.Close(rootFD); return -1, errors.New("storage root is not a private directory") }
 	if create {
 		err := syscall.Mkdirat(rootFD, accountID, 0700)
-		if err != nil && !errors.Is(err, syscall.EEXIST) { syscall.Close(rootFD); return -1, fmt.Errorf("create account directory: %w", err) }
+		if err != nil && !errors.Is(err, syscall.EEXIST) {
+			syscall.Close(rootFD)
+			return -1, fmt.Errorf("create account directory: %w", err)
+		}
+		if err == nil {
+			if syncErr := syscall.Fsync(rootFD); syncErr != nil {
+				syscall.Close(rootFD)
+				return -1, fmt.Errorf("sync storage root after account directory creation: %w", syncErr)
+			}
+		}
 	}
 	accountFD, err := syscall.Openat(rootFD, accountID, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
 	syscall.Close(rootFD)
