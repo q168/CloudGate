@@ -26,11 +26,24 @@ func TestSaveFileLimitAndQuotaRollback(t *testing.T) {
 	_, err := s.SaveFile(testAccountA, "large.bin", strings.NewReader("12345"), 4,
 		func(int64) error { called = true; return nil }, func(int64) error { return nil })
 	if err == nil || called { t.Fatal("oversized upload reached quota reservation") }
+	assertNoStagingFiles(t, s)
 	_, err = s.SaveFile(testAccountA, "blocked.bin", strings.NewReader("data"), 8,
 		func(int64) error { return errors.New("quota denied") }, func(int64) error { return nil })
 	if err == nil { t.Fatal("expected quota rejection") }
 	if _, err := os.Stat(s.root + "/" + testAccountA + "/blocked.bin"); !os.IsNotExist(err) {
 		t.Fatalf("quota-denied file exists: %v", err)
+	}
+	assertNoStagingFiles(t, s)
+}
+
+func assertNoStagingFiles(t *testing.T, s *Store) {
+	t.Helper()
+	entries, err := os.ReadDir(s.root + "/" + testAccountA)
+	if err != nil { t.Fatal(err) }
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".upload-") {
+			t.Fatalf("abandoned staging file remains: %q", entry.Name())
+		}
 	}
 }
 
