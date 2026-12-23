@@ -67,6 +67,10 @@ func (api FileAPI) list(w http.ResponseWriter, r *http.Request) {
 	if !ok { return }
 	items, err := api.Files.ListFiles(actor.ID)
 	if err != nil {
+		if errors.Is(err, syscall.EROFS) || errors.Is(err, syscall.ENODEV) || errors.Is(err, syscall.ESTALE) {
+			http.Error(w, "storage is unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		http.Error(w, "file listing unavailable", http.StatusInternalServerError)
 		return
 	}
@@ -122,6 +126,14 @@ func (api FileAPI) remove(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
+		if errors.Is(err, syscall.EROFS) || errors.Is(err, syscall.ENODEV) || errors.Is(err, syscall.ESTALE) {
+			http.Error(w, "storage is unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
+			http.Error(w, "storage capacity exhausted", http.StatusInsufficientStorage)
+			return
+		}
 		http.Error(w, "file deletion failed", http.StatusInternalServerError)
 		return
 	}
@@ -142,8 +154,19 @@ func (api FileAPI) download(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	file, err := api.Files.OpenFile(actor.ID, name)
 	if err != nil {
-		if errors.Is(err, storage.ErrInvalidFileName) { http.Error(w, "invalid file name", http.StatusBadRequest); return }
-		http.NotFound(w, r)
+		if errors.Is(err, storage.ErrInvalidFileName) {
+			http.Error(w, "invalid file name", http.StatusBadRequest)
+			return
+		}
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ELOOP) {
+			http.NotFound(w, r)
+			return
+		}
+		if errors.Is(err, syscall.ENODEV) || errors.Is(err, syscall.ESTALE) || errors.Is(err, syscall.EROFS) {
+			http.Error(w, "storage is unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		http.Error(w, "file download failed", http.StatusInternalServerError)
 		return
 	}
 	defer file.Close()
