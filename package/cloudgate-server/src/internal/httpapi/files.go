@@ -118,7 +118,8 @@ func (api FileAPI) upload(w http.ResponseWriter, r *http.Request) {
 func (api FileAPI) remove(w http.ResponseWriter, r *http.Request) {
 	actor, ok := api.authenticate(w, r)
 	if !ok { return }
-	size, err := api.Files.RemoveFile(actor.ID, r.PathValue("name"))
+	size, err := api.Files.RemoveFileWithCallback(actor.ID, r.PathValue("name"),
+		func(bytes int64) error { return api.Accounts.ReleaseStorageUsage(r.Context(), actor.ID, bytes) })
 	if err != nil {
 		if errors.Is(err, storage.ErrInvalidFileName) {
 			http.Error(w, "invalid file name", http.StatusBadRequest)
@@ -139,14 +140,7 @@ func (api FileAPI) remove(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "file deletion failed", http.StatusInternalServerError)
 		return
 	}
-	if size > 0 {
-		if err := api.Accounts.ReleaseStorageUsage(r.Context(), actor.ID, size); err != nil {
-			// The file is already gone. Keeping usage charged is conservative:
-			// it can reduce available quota, but can never grant excess storage.
-			http.Error(w, "file deleted but quota reconciliation is required", http.StatusInternalServerError)
-			return
-		}
-	}
+	_ = size // size is returned for audit/debug visibility; quota is released under the storage lock.
 	w.WriteHeader(http.StatusNoContent)
 }
 
