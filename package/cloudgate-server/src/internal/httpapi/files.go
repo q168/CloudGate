@@ -99,8 +99,10 @@ func (api FileAPI) upload(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "empty uploads are not allowed", http.StatusBadRequest)
 		case errors.Is(err, store.ErrQuotaExceeded):
 			http.Error(w, "storage quota exceeded", http.StatusInsufficientStorage)
-		case errors.Is(err, syscall.EROFS), errors.Is(err, syscall.ENODEV), errors.Is(err, syscall.ENXIO), errors.Is(err, syscall.ESTALE), errors.Is(err, syscall.EIO):
+		case errors.Is(err, syscall.EROFS):
 			http.Error(w, "storage is read-only", http.StatusServiceUnavailable)
+		case errors.Is(err, syscall.ENODEV), errors.Is(err, syscall.ENXIO), errors.Is(err, syscall.ESTALE), errors.Is(err, syscall.EIO):
+			http.Error(w, "storage is unavailable", http.StatusServiceUnavailable)
 		case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
 			http.Error(w, "storage capacity exhausted", http.StatusInsufficientStorage)
 		case errors.Is(err, store.ErrAccountNotFound):
@@ -126,7 +128,7 @@ func (api FileAPI) remove(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		if errors.Is(err, syscall.EROFS) || errors.Is(err, syscall.ENODEV) || errors.Is(err, syscall.ESTALE) {
+		if errors.Is(err, syscall.EROFS) || errors.Is(err, syscall.ENODEV) || errors.Is(err, syscall.ENXIO) || errors.Is(err, syscall.ESTALE) || errors.Is(err, syscall.EIO) {
 			http.Error(w, "storage is unavailable", http.StatusServiceUnavailable)
 			return
 		}
