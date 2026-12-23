@@ -1,11 +1,15 @@
 package storage
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 	"time"
 )
 
@@ -21,51 +25,113 @@ type FileInfo struct {
 	ModifiedAt time.Time `json:"modified_at"`
 }
 
-// SaveFile stages an upload inside the account directory, enforces maxBytes,
-// reserves the exact quota only after the byte count is known, then publishes
-// it atomically without replacing an existing file. release compensates a
-// failed publish after a successful reserve.
+// SaveFile stages and publishes an upload relative to a pinned account
+// directory descriptor. The staging file and final name therefore remain
+// anchored to the same directory even if a path component is replaced.
 func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, reserve func(int64) error, release func(int64) error) (int64, error) {
-	if !validName(name) { return 0, ErrInvalidFileName }
+	if !validName(name) {
+		return 0, ErrInvalidFileName
+	}
 	if src == nil || maxBytes <= 0 || reserve == nil || release == nil {
 		return 0, errors.New("source, positive size limit, and quota callbacks are required")
 	}
-	dir, err := s.userDir(accountID, true)
-	if err != nil { return 0, err }
-	tmp, err := os.CreateTemp(dir, ".upload-*")
-	if err != nil { return 0, fmt.Errorf("create upload staging file: %w", err) }
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	if err := tmp.Chmod(0600); err != nil { _ = tmp.Close(); return 0, err }
+
+	dirFD, err := s.openUserDirFD(accountID, true)
+	if err != nil {
+		return 0, err
+	}
+	defer syscall.Close(dirFD)
+
+	var tmpName string
+	var tmpFD int
+	for attempt := 0; attempt < 8; attempt++ {
+		var random [16]byte
+		if _, err := rand.Read(random[:]); err != nil {
+			return 0, fmt.Errorf("generate upload staging name: %w", err)
+		}
+		tmpName = ".upload-" + hex.EncodeToString(random[:])
+		tmpFD, err = syscall.Openat(dirFD, tmpName, syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0600)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, syscall.EEXIST) {
+			return 0, fmt.Errorf("create upload staging file: %w", err)
+		}
+	}
+	if tmpFD < 0 || err != nil {
+		return 0, errors.New("could not allocate a unique upload staging file")
+	}
+
+	stagingExists := true
+	cleanupStage := func() error {
+		if !stagingExists {
+			return nil
+		}
+		if err := syscall.Unlinkat(dirFD, tmpName); err != nil && !errors.Is(err, syscall.ENOENT) {
+			return err
+		}
+		stagingExists = false
+		return syncDirectoryFD(dirFD)
+	}
+	defer func() {
+		if stagingExists {
+			_ = cleanupStage()
+		}
+	}()
+
+	tmp := os.NewFile(uintptr(tmpFD), tmpName)
 	n, copyErr := io.Copy(tmp, io.LimitReader(src, maxBytes+1))
-	if n > maxBytes { copyErr = ErrUploadTooLarge }
-	if copyErr == nil { copyErr = tmp.Sync() }
+	if n > maxBytes {
+		copyErr = ErrUploadTooLarge
+	}
+	if copyErr == nil {
+		copyErr = tmp.Sync()
+	}
 	closeErr := tmp.Close()
-	if copyErr != nil { return n, fmt.Errorf("stage upload: %w", copyErr) }
-	if closeErr != nil { return n, fmt.Errorf("close staged upload: %w", closeErr) }
-	if n == 0 { return 0, ErrEmptyUpload }
-	if err := reserve(n); err != nil { return n, err }
-	target := filepath.Join(dir, name)
-	if err := os.Link(tmpName, target); err != nil {
+	if copyErr != nil {
+		return n, fmt.Errorf("stage upload: %w", copyErr)
+	}
+	if closeErr != nil {
+		return n, fmt.Errorf("close staged upload: %w", closeErr)
+	}
+	if n == 0 {
+		return 0, ErrEmptyUpload
+	}
+	if err := reserve(n); err != nil {
+		return n, err
+	}
+
+	// /proc/self/fd resolves the already-open directory descriptor. Both
+	// operands are thus anchored to dirFD; os.Link provides no-replace
+	// publication semantics (EEXIST) without exposing a mutable directory path.
+	dirFDPath := "/proc/self/fd/" + strconv.Itoa(dirFD)
+	source := dirFDPath + "/" + tmpName
+	target := dirFDPath + "/" + name
+	if err := os.Link(source, target); err != nil {
 		releaseErr := release(n)
 		if errors.Is(err, os.ErrExist) {
-			if releaseErr != nil { return n, fmt.Errorf("file already exists and quota rollback failed: %w", releaseErr) }
+			if releaseErr != nil {
+				return n, fmt.Errorf("file already exists and quota rollback failed: %w", releaseErr)
+			}
 			return n, ErrFileExists
 		}
-		if releaseErr != nil { return n, fmt.Errorf("publish upload failed (%v) and quota rollback failed: %w", err, releaseErr) }
+		if releaseErr != nil {
+			return n, fmt.Errorf("publish upload failed (%v) and quota rollback failed: %w", err, releaseErr)
+		}
 		return n, fmt.Errorf("publish upload: %w", err)
 	}
-	// Remove the staging name before syncing the directory so a successful
-	// return leaves only the published name durably recorded.
-	if err := os.Remove(tmpName); err != nil {
+
+	// Once the final link exists, retain the quota reservation on any
+	// uncertain cleanup/durability error. Startup cleanup can remove a
+	// leftover staging name; reconciliation measures the published file.
+	if err := syscall.Unlinkat(dirFD, tmpName); err != nil {
 		return n, fmt.Errorf("published upload but could not remove staging name: %w", err)
 	}
-	if err := syncDirectory(dir); err != nil {
-		// Roll back the published name. Release quota only when removal and its
-		// directory sync succeed; otherwise retain the charge conservatively.
-		removeErr := os.Remove(target)
+	stagingExists = false
+	if err := syncDirectoryFD(dirFD); err != nil {
+		removeErr := syscall.Unlinkat(dirFD, name)
 		if removeErr == nil {
-			if syncErr := syncDirectory(dir); syncErr == nil {
+			if syncErr := syncDirectoryFD(dirFD); syncErr == nil {
 				if releaseErr := release(n); releaseErr != nil {
 					return n, fmt.Errorf("directory sync failed (%v); upload rollback quota release failed: %w", err, releaseErr)
 				}
@@ -84,22 +150,35 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 // are never exposed. Symlinks and directories are skipped.
 func (s *Store) ListFiles(accountID string) ([]FileInfo, error) {
 	dir, err := s.userDir(accountID, false)
-	if errors.Is(err, os.ErrNotExist) { return []FileInfo{}, nil }
-	if err != nil { return nil, err }
+	if errors.Is(err, os.ErrNotExist) {
+		return []FileInfo{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(dir)
-	if err != nil { return nil, fmt.Errorf("list account files: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("list account files: %w", err)
+	}
 	result := make([]FileInfo, 0, len(entries))
 	for _, entry := range entries {
-		if len(entry.Name()) >= 8 && entry.Name()[:8] == ".upload-" { continue }
-		if !validName(entry.Name()) { continue }
+		if strings.HasPrefix(entry.Name(), ".upload-") {
+			continue
+		}
+		if !validName(entry.Name()) {
+			continue
+		}
 		info, err := entry.Info()
-		if err != nil { return nil, fmt.Errorf("inspect account file: %w", err) }
-		if !info.Mode().IsRegular() { continue }
+		if err != nil {
+			return nil, fmt.Errorf("inspect account file: %w", err)
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
 		result = append(result, FileInfo{Name: entry.Name(), Size: info.Size(), ModifiedAt: info.ModTime().UTC()})
 	}
 	return result, nil
 }
-
 
 // MeasureUsage counts every regular, non-staging file in an account directory.
 // Unlike ListFiles, it deliberately does not filter by user-visible filename,
@@ -118,7 +197,7 @@ func (s *Store) MeasureUsage(accountID string) (int64, error) {
 	}
 	var total int64
 	for _, entry := range entries {
-		if len(entry.Name()) >= 8 && entry.Name()[:8] == ".upload-" {
+		if strings.HasPrefix(entry.Name(), ".upload-") {
 			continue
 		}
 		info, err := entry.Info()
