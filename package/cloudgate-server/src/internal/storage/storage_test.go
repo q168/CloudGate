@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 )
@@ -258,4 +260,23 @@ func TestOpenAndRemoveUsePrivateDirectoryFD(t *testing.T) {
 	if err != nil || string(got) != "payload" { t.Fatalf("read=%q err=%v", got, err) }
 	n, err := s.RemoveFile(testAccountA, "fd-safe.bin")
 	if err != nil || n != int64(len("payload")) { t.Fatalf("remove=%d err=%v", n, err) }
+}
+
+func TestAccountMutationLockSerializesSameAccount(t *testing.T) {
+	s := newTestStore(t)
+	var inside atomic.Int32
+	var violations atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			unlock := s.lockAccount(testAccountA)
+			defer unlock()
+			if inside.Add(1) != 1 { violations.Add(1) }
+			inside.Add(-1)
+		}()
+	}
+	wg.Wait()
+	if got := violations.Load(); got != 0 { t.Fatalf("same-account mutations overlapped %d times", got) }
 }
