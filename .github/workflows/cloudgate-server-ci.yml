@@ -1,5 +1,7 @@
 name: CloudGate Server CI
 
+# CI validates the formatted Go sources on develop.
+
 on:
   push:
     branches:
