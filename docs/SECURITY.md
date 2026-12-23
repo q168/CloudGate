@@ -38,3 +38,11 @@ Registration and login are protected by bounded process-local fixed-window count
 - The service records the mount identity at startup (mount ID, device number, filesystem root/type/source). Replacing or remounting a different filesystem at the same path does not restore service; restart CloudGate after confirming the intended disk is mounted.
 - `/healthz` remains a process liveness check. `/readyz` checks whether a mount currently exists; neither endpoint replaces the per-request guard.
 - There remains a small time-of-check/time-of-use window between checking mountinfo and the filesystem operation. Production hardening should use directory file descriptors/openat-style operations and explicit mount lifecycle supervision; abrupt hardware removal must still be tested on the target kernel and filesystem.
+
+
+## Filesystem operation boundary
+
+- Core create/open/delete operations resolve the storage root and account directory through directory file descriptors with `O_DIRECTORY` and `O_NOFOLLOW`, then operate relative to the pinned account directory using `openat`/`unlinkat`.
+- Upload staging/publication and startup reconciliation still contain path-based operations and require the same dirfd treatment before claiming full TOCTOU resistance.
+- Uploads/deletes should fail closed on `EROFS`; `ENOSPC`/`EDQUOT` are reported as insufficient storage. Validate these errno mappings on the target Linux/OpenWrt filesystem.
+- Hardware removal can still invalidate open descriptors and interrupt in-flight I/O. The service must return errors and never interpret them as successful persistence; physical unplug/replug testing remains mandatory.
