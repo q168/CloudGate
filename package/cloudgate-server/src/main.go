@@ -4,15 +4,15 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"fmt"
-	"flag"
 	"errors"
+	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
-	"path/filepath"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -38,7 +38,7 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	var readinessDB interface { PingContext(context.Context) error }
+	var readinessDB interface{ PingContext(context.Context) error }
 	servicesReady := false
 
 	// Keep diagnostics available when the data disk is absent, but never
