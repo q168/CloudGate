@@ -1,4 +1,5 @@
 name: CloudGate Go Formatter and Validation
+# Re-run formatter and full Go validation after CI fixture corrections.
 
 on:
   push:
