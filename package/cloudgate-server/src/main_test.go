@@ -87,7 +87,7 @@ func TestReadinessHandlerReturnsReadyOnlyAfterAllChecks(t *testing.T) {
 	}
 	mountInfo := writeMountInfo(t, "36 25 8:1 / "+dataDir+" rw - ext4 /dev/sda1 rw\n")
 	db := &fakeReadinessDB{}
-	handler := readinessHandler(dataDir, mountInfo, true, db)
+	handler := readinessHandler(dataDir, mountInfo, testMountIdentity(t, dataDir, mountInfo), true, db)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if recorder.Code != http.StatusOK || recorder.Body.String() != "ready\n" {
