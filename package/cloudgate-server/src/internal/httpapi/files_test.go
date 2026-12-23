@@ -19,7 +19,9 @@ func newFileAPITest(t *testing.T) (*FileAPI, string, string, string, func()) {
 	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
-	if err := os.Chmod(root, 0700); err != nil { t.Fatal(err) }
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
 	db, err := store.OpenSQLite(ctx, filepath.Join(root, "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
