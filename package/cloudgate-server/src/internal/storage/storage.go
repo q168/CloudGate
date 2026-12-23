@@ -227,6 +227,8 @@ func (s *Store) CreateFile(accountID, name string, src io.Reader) (int64, error)
 	if !validName(name) {
 		return 0, ErrInvalidFileName
 	}
+	unlock := s.lockAccount(accountID)
+	defer unlock()
 	if src == nil {
 		return 0, errors.New("file source is required")
 	}
@@ -297,6 +299,8 @@ func (s *Store) OpenFile(accountID, name string) (*os.File, error) {
 // It refuses symlinks and never accepts directory components in the name.
 func (s *Store) RemoveFile(accountID, name string) (int64, error) {
 	if !validName(name) { return 0, ErrInvalidFileName }
+	unlock := s.lockAccount(accountID)
+	defer unlock()
 	dirFD, err := s.openUserDirFD(accountID, false)
 	if err != nil { return 0, err }
 	defer syscall.Close(dirFD)
