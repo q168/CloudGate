@@ -44,6 +44,29 @@ func TestSaveFileRollsBackReservationWhenPublishFails(t *testing.T) {
 	if err != ErrFileExists || reserved != 0 { t.Fatalf("err=%v reserved=%d", err, reserved) }
 }
 
+func TestSaveFileUsesAndRemovesDescriptorAnchoredStagingFile(t *testing.T) {
+	s := newTestStore(t)
+	var reserved int64
+	n, err := s.SaveFile(testAccountA, "anchored.bin", strings.NewReader("descriptor-data"), 64,
+		func(size int64) error { reserved += size; return nil },
+		func(size int64) error { reserved -= size; return nil })
+	if err != nil || n != int64(len("descriptor-data")) || reserved != n {
+		t.Fatalf("save = %d, %v; reserved=%d", n, err, reserved)
+	}
+	entries, err := os.ReadDir(s.root + "/" + testAccountA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".upload-") {
+			t.Fatalf("staging file remains after successful publication: %q", entry.Name())
+		}
+	}
+	if _, err := os.Stat(s.root + "/" + testAccountA + "/anchored.bin"); err != nil {
+		t.Fatalf("published file missing: %v", err)
+	}
+}
+
 func TestSaveFileRejectsEmptyFile(t *testing.T) {
 	s := newTestStore(t)
 	reserved := false
