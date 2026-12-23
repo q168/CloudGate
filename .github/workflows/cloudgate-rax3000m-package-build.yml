@@ -55,17 +55,18 @@ jobs:
         working-directory: openwrt
         run: ./scripts/feeds update -a
 
-      - name: Overlay CloudGate packages and install feeds
+      - name: Install pinned-tree feeds
+        working-directory: openwrt
+        run: ./scripts/feeds install -a
+
+      - name: Overlay CloudGate packages
         run: |
           set -eu
-          mkdir -p openwrt/package/cloudgate-server
-          mkdir -p openwrt/feeds/luci/applications/luci-app-cloudgate
+          mkdir -p openwrt/package/cloudgate-server openwrt/package/luci-app-cloudgate
           cp -a package/cloudgate-server/. openwrt/package/cloudgate-server/
-          cp -a package/luci-app-cloudgate/. openwrt/feeds/luci/applications/luci-app-cloudgate/
+          cp -a package/luci-app-cloudgate/. openwrt/package/luci-app-cloudgate/
           test -s openwrt/package/cloudgate-server/Makefile
-          test -s openwrt/feeds/luci/applications/luci-app-cloudgate/Makefile
-          cd openwrt
-          ./scripts/feeds install -a
+          test -s openwrt/package/luci-app-cloudgate/Makefile
 
       - name: Configure package-only target build
         working-directory: openwrt
