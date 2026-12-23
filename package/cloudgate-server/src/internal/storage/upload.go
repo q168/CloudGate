@@ -114,15 +114,17 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 	source := dirFDPath + "/" + tmpName
 	target := dirFDPath + "/" + name
 	if err := os.Link(source, target); err != nil {
-		releaseErr := release(n)
-		if errors.Is(err, os.ErrExist) {
-			if releaseErr != nil {
-				return n, fmt.Errorf("file already exists and quota rollback failed: %w", releaseErr)
-			}
-			return n, ErrFileExists
+		// Do not release quota until the staging name is durably removed.
+		// If cleanup is uncertain, retaining the reservation is safer than
+		// leaving unaccounted bytes on the persistent filesystem.
+		if cleanupErr := cleanupStage(); cleanupErr != nil {
+			return n, fmt.Errorf("%w: publish upload failed (%v); staging cleanup failed and quota reservation was retained: %v", ErrStorageStateUncertain, err, cleanupErr)
 		}
-		if releaseErr != nil {
+		if releaseErr := release(n); releaseErr != nil {
 			return n, fmt.Errorf("publish upload failed (%v) and quota rollback failed: %w", err, releaseErr)
+		}
+		if errors.Is(err, os.ErrExist) {
+			return n, ErrFileExists
 		}
 		return n, fmt.Errorf("publish upload: %w", err)
 	}
