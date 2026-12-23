@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cloudgate-server
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=19
+PKG_RELEASE:=20
 PKG_LICENSE:=Apache-2.0 BSD-3-Clause MIT
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 PKG_BUILD_DEPENDS:=golang/host
