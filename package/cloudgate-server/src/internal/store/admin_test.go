@@ -13,7 +13,7 @@ import (
 
 func TestAdminPasswordResetRevokesSessionsAndAuditsWithoutSecret(t *testing.T) {
 	ctx := context.Background()
-	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	db, err := OpenSQLite(ctx, filepath.Join(privateTestDir(t), "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestAdminPasswordResetRevokesSessionsAndAuditsWithoutSecret(t *testing.T) {
 
 func TestGrantRoleRequiresSuperadmin(t *testing.T) {
 	ctx := context.Background()
-	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	db, err := OpenSQLite(ctx, filepath.Join(privateTestDir(t), "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestGrantRoleRequiresSuperadmin(t *testing.T) {
 
 func TestSuperadminRoleGrantIsAudited(t *testing.T) {
 	ctx := context.Background()
-	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	db, err := OpenSQLite(ctx, filepath.Join(privateTestDir(t), "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestSuperadminRoleGrantIsAudited(t *testing.T) {
 
 func TestCannotDemoteLastActiveSuperadmin(t *testing.T) {
 	ctx := context.Background()
-	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	db, err := OpenSQLite(ctx, filepath.Join(privateTestDir(t), "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestCannotDemoteLastActiveSuperadmin(t *testing.T) {
 
 func TestListAccountsPaginationIncludesDisabledAndDeletedForReconciliation(t *testing.T) {
 	ctx := context.Background()
-	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	db, err := OpenSQLite(ctx, filepath.Join(privateTestDir(t), "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
