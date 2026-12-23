@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -134,6 +135,19 @@ func (s *Store) CleanupStagedUploads() (int, error) {
 // The caller must verify the mount before constructing a Store.
 type Store struct {
 	root string
+	accountLocks [64]sync.Mutex
+}
+
+// lockAccount serializes mutations within one account while allowing unrelated
+// accounts to make progress concurrently. The fixed stripe array is bounded.
+func (s *Store) lockAccount(accountID string) func() {
+	index := 0
+	if len(accountID) >= 2 {
+		index = int(accountID[0]^accountID[1]) % len(s.accountLocks)
+	}
+	lock := &s.accountLocks[index]
+	lock.Lock()
+	return lock.Unlock
 }
 
 func New(root string) (*Store, error) {
