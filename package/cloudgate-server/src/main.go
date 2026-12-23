@@ -99,6 +99,12 @@ func main() {
 	} else {
 		log.Printf("administrator, authentication, and file APIs remain disabled because persistent storage was not mounted at process startup; mount the intended disk and restart CloudGate: %v", mountErr)
 	}
+	// A mount identity change invalidates every open database/storage handle.
+	// Exit so procd can restart the service against the newly mounted disk.
+	// When the disk was absent at startup, this also triggers a restart as soon
+	// as the intended mount appears, enabling recovery without manual action.
+	go watchPersistentMountIdentity(*dataDir, "/proc/self/mountinfo", startupMountIdentity, 2*time.Second)
+
 	guardedAdmin := persistentMountGuardForIdentity(*dataDir, "/proc/self/mountinfo", startupMountIdentity, adminRoutes)
 	guardedAuth := persistentMountGuardForIdentity(*dataDir, "/proc/self/mountinfo", startupMountIdentity, authRoutes)
 	guardedFiles := persistentMountGuardForIdentity(*dataDir, "/proc/self/mountinfo", startupMountIdentity, fileRoutes)
@@ -140,6 +146,41 @@ func main() {
 	}
 }
 
+
+
+// watchPersistentMountIdentity terminates this process when the persistent
+// mount becomes available after an unavailable startup, disappears, or is
+// replaced. The init supervisor then starts a fresh process which reopens the
+// database and storage only after verifying the new mount identity.
+func watchPersistentMountIdentity(dataDir, mountInfoPath, expectedIdentity string, interval time.Duration) {
+	if interval <= 0 {
+		interval = 2 * time.Second
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for range ticker.C {
+		current, err := persistentMountIdentity(dataDir, mountInfoPath)
+		if mountIdentityRequiresRestart(expectedIdentity, current, err) {
+			if expectedIdentity == "" && err == nil {
+				log.Printf("persistent storage appeared after startup; restarting CloudGate to initialize against the mounted disk")
+			} else if err != nil {
+				log.Printf("persistent storage became unavailable; restarting CloudGate under supervisor: %v", err)
+			} else {
+				log.Printf("persistent storage mount identity changed; restarting CloudGate to reopen storage safely")
+			}
+			os.Exit(1)
+		}
+	}
+}
+
+// mountIdentityRequiresRestart deliberately does not adopt a new identity in
+// place: all existing DB and filesystem handles belong to the old mount.
+func mountIdentityRequiresRestart(expectedIdentity, currentIdentity string, err error) bool {
+	if expectedIdentity == "" {
+		return err == nil && currentIdentity != ""
+	}
+	return err != nil || currentIdentity != expectedIdentity
+}
 
 // readinessPinger is the minimal database capability required by the readiness
 // endpoint. Keeping it narrow makes the failure modes independently testable.
