@@ -12,7 +12,7 @@ import (
 
 func TestBootstrapRequiresAndSupportsPasswordChange(t *testing.T) {
 	ctx := context.Background()
-	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	db, err := OpenSQLite(ctx, filepath.Join(privateTestDir(t), "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
