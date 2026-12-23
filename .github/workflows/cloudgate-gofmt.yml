@@ -1,0 +1,35 @@
+name: CloudGate Go Formatter
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout develop
+        uses: actions/checkout@v4
+        with:
+          ref: develop
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+      - name: Format Go sources
+        working-directory: package/cloudgate-server/src
+        run: gofmt -w .
+      - name: Commit formatting changes
+        run: |
+          if git diff --quiet; then
+            echo "All Go files are already formatted."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package/cloudgate-server/src
+          git commit -m "style(cloudgate-server): apply gofmt"
+          git push origin HEAD:develop
