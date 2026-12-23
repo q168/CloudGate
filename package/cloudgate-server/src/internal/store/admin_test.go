@@ -136,3 +136,41 @@ func TestCannotDemoteLastActiveSuperadmin(t *testing.T) {
 		t.Fatalf("second superadmin role=%q err=%v", role, err)
 	}
 }
+
+
+func TestListAccountsPaginationIncludesDisabledAndDeletedForReconciliation(t *testing.T) {
+	ctx := context.Background()
+	db, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	if err != nil { t.Fatal(err) }
+	defer db.Close()
+	if err := Migrate(ctx, db, os.DirFS("../../migrations")); err != nil { t.Fatal(err) }
+	accounts, err := NewAccountStore(db, 24*time.Hour)
+	if err != nil { t.Fatal(err) }
+	grants := []ConsentGrant{
+		{Kind: account.ConsentWiFi, Version: "1"},
+		{Kind: account.ConsentStorage, Version: "1"},
+		{Kind: account.ConsentPrivacy, Version: "1"},
+	}
+	first, err := accounts.Register(ctx, "13800138101", "first-account-password", grants)
+	if err != nil { t.Fatal(err) }
+	second, err := accounts.Register(ctx, "13800138102", "second-account-password", grants)
+	if err != nil { t.Fatal(err) }
+	third, err := accounts.Register(ctx, "13800138103", "third-account-password", grants)
+	if err != nil { t.Fatal(err) }
+	if err := accounts.DisableAccount(ctx, second.ID); err != nil { t.Fatal(err) }
+	if err := accounts.DeleteAccount(ctx, third.ID); err != nil { t.Fatal(err) }
+
+	// Startup quota reconciliation must visit every account, including
+	// disabled/deleted accounts whose files are deliberately retained.
+	seen := make(map[string]string)
+	for offset := 0; ; offset++ {
+		page, err := accounts.ListAccounts(ctx, 1, offset)
+		if err != nil { t.Fatalf("list page %d: %v", offset, err) }
+		if len(page) == 0 { break }
+		seen[page[0].ID] = page[0].Status
+	}
+	if len(seen) != 3 { t.Fatalf("pagination returned %d accounts, want all 3: %+v", len(seen), seen) }
+	if seen[first.ID] != "active" || seen[second.ID] != "disabled" || seen[third.ID] != "deleted" {
+		t.Fatalf("pagination omitted or changed account states: %+v", seen)
+	}
+}
