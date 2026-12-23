@@ -196,11 +196,9 @@ func (s *Store) openUserDirFD(accountID string, create bool) (int, error) {
 			syscall.Close(rootFD)
 			return -1, fmt.Errorf("create account directory: %w", err)
 		}
-		if err == nil {
-			if syncErr := syscall.Fsync(rootFD); syncErr != nil {
-				syscall.Close(rootFD)
-				return -1, fmt.Errorf("sync storage root after account directory creation: %w", syncErr)
-			}
+		if syncErr := syscall.Fsync(rootFD); syncErr != nil {
+			syscall.Close(rootFD)
+			return -1, fmt.Errorf("sync storage root after account directory creation: %w", syncErr)
 		}
 	}
 	accountFD, err := syscall.Openat(rootFD, accountID, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
