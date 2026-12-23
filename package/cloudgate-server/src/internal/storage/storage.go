@@ -301,7 +301,7 @@ func (s *Store) OpenFile(accountID, name string) (*os.File, error) {
 	dirFD, err := s.openUserDirFD(accountID, false)
 	if err != nil { return nil, err }
 	defer syscall.Close(dirFD)
-	fd, err := syscall.Openat(dirFD, name, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	fd, err := syscall.Openat(dirFD, name, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
 	if err != nil { return nil, fmt.Errorf("open account file: %w", err) }
 	file := os.NewFile(uintptr(fd), name)
 	info, err := file.Stat()
