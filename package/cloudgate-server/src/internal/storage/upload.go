@@ -114,19 +114,7 @@ func (s *Store) SaveFile(accountID, name string, src io.Reader, maxBytes int64, 
 	source := dirFDPath + "/" + tmpName
 	target := dirFDPath + "/" + name
 	if err := os.Link(source, target); err != nil {
-		// Do not release quota until the staging name is durably removed.
-		// If cleanup is uncertain, retaining the reservation is safer than
-		// leaving unaccounted bytes on the persistent filesystem.
-		if cleanupErr := cleanupStage(); cleanupErr != nil {
-			return n, fmt.Errorf("%w: publish upload failed (%v); staging cleanup failed and quota reservation was retained: %v", ErrStorageStateUncertain, err, cleanupErr)
-		}
-		if releaseErr := release(n); releaseErr != nil {
-			return n, fmt.Errorf("publish upload failed (%v) and quota rollback failed: %w", err, releaseErr)
-		}
-		if errors.Is(err, os.ErrExist) {
-			return n, ErrFileExists
-		}
-		return n, fmt.Errorf("publish upload: %w", err)
+		return n, rollbackFailedUploadPublication(err, n, cleanupStage, release)
 	}
 
 	// Once the final link exists, retain the quota reservation on any
@@ -247,4 +235,20 @@ func (s *Store) MeasureUsage(accountID string) (int64, error) {
 		total += info.Size()
 	}
 	return total, nil
+}
+
+// rollbackFailedUploadPublication releases quota only after the staging file
+// has been removed and its directory entry durably synced. On uncertain
+// cleanup, retaining the reservation avoids unaccounted persistent bytes.
+func rollbackFailedUploadPublication(publishErr error, size int64, cleanup func() error, release func(int64) error) error {
+	if cleanupErr := cleanup(); cleanupErr != nil {
+		return fmt.Errorf("%w: publish upload failed (%v); staging cleanup failed and quota reservation was retained: %v", ErrStorageStateUncertain, publishErr, cleanupErr)
+	}
+	if releaseErr := release(size); releaseErr != nil {
+		return fmt.Errorf("publish upload failed (%v) and quota rollback failed: %w", publishErr, releaseErr)
+	}
+	if errors.Is(publishErr, os.ErrExist) {
+		return ErrFileExists
+	}
+	return fmt.Errorf("publish upload: %w", publishErr)
 }
