@@ -15,13 +15,13 @@ import (
 
 var (
 	ErrUploadTooLarge = errors.New("upload exceeds size limit")
-	ErrEmptyUpload = errors.New("empty uploads are not allowed")
+	ErrEmptyUpload    = errors.New("empty uploads are not allowed")
 )
 
 // FileInfo is a safe metadata view; it never exposes an on-disk path.
 type FileInfo struct {
-	Name string `json:"name"`
-	Size int64 `json:"size"`
+	Name       string    `json:"name"`
+	Size       int64     `json:"size"`
 	ModifiedAt time.Time `json:"modified_at"`
 }
 

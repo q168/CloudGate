@@ -134,7 +134,7 @@ func (s *Store) CleanupStagedUploads() (int, error) {
 // Store roots all user files beneath a pre-existing private persistent mount.
 // The caller must verify the mount before constructing a Store.
 type Store struct {
-	root string
+	root         string
 	accountLocks [64]sync.Mutex
 }
 
@@ -182,14 +182,23 @@ func validName(name string) bool {
 	return true
 }
 
-
 func (s *Store) openUserDirFD(accountID string, create bool) (int, error) {
-	if !uuidPattern.MatchString(accountID) { return -1, ErrInvalidAccountID }
+	if !uuidPattern.MatchString(accountID) {
+		return -1, ErrInvalidAccountID
+	}
 	rootFD, err := syscall.Open(s.root, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
-	if err != nil { return -1, fmt.Errorf("open storage root: %w", err) }
+	if err != nil {
+		return -1, fmt.Errorf("open storage root: %w", err)
+	}
 	var st syscall.Stat_t
-	if err := syscall.Fstat(rootFD, &st); err != nil { syscall.Close(rootFD); return -1, err }
-	if st.Mode&syscall.S_IFMT != syscall.S_IFDIR || st.Mode&0077 != 0 { syscall.Close(rootFD); return -1, errors.New("storage root is not a private directory") }
+	if err := syscall.Fstat(rootFD, &st); err != nil {
+		syscall.Close(rootFD)
+		return -1, err
+	}
+	if st.Mode&syscall.S_IFMT != syscall.S_IFDIR || st.Mode&0077 != 0 {
+		syscall.Close(rootFD)
+		return -1, errors.New("storage root is not a private directory")
+	}
 	if create {
 		err := syscall.Mkdirat(rootFD, accountID, 0700)
 		if err != nil && !errors.Is(err, syscall.EEXIST) {
@@ -203,14 +212,24 @@ func (s *Store) openUserDirFD(accountID string, create bool) (int, error) {
 	}
 	accountFD, err := syscall.Openat(rootFD, accountID, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
 	syscall.Close(rootFD)
-	if err != nil { return -1, fmt.Errorf("open account directory: %w", err) }
-	if err := syscall.Fstat(accountFD, &st); err != nil { syscall.Close(accountFD); return -1, err }
-	if st.Mode&syscall.S_IFMT != syscall.S_IFDIR || st.Mode&0077 != 0 { syscall.Close(accountFD); return -1, errors.New("account directory is not private") }
+	if err != nil {
+		return -1, fmt.Errorf("open account directory: %w", err)
+	}
+	if err := syscall.Fstat(accountFD, &st); err != nil {
+		syscall.Close(accountFD)
+		return -1, err
+	}
+	if st.Mode&syscall.S_IFMT != syscall.S_IFDIR || st.Mode&0077 != 0 {
+		syscall.Close(accountFD)
+		return -1, errors.New("account directory is not private")
+	}
 	return accountFD, nil
 }
 
 func syncDirectoryFD(fd int) error {
-	if err := syscall.Fsync(fd); err != nil { return fmt.Errorf("sync directory: %w", err) }
+	if err := syscall.Fsync(fd); err != nil {
+		return fmt.Errorf("sync directory: %w", err)
+	}
 	return nil
 }
 
@@ -279,17 +298,25 @@ func createFileAt(dirFD int, name string, src io.Reader, syncDir func(int) error
 // symlink. The account directory is private and never derived from user input
 // other than a validated UUID.
 func (s *Store) OpenFile(accountID, name string) (*os.File, error) {
-	if !validName(name) { return nil, ErrInvalidFileName }
+	if !validName(name) {
+		return nil, ErrInvalidFileName
+	}
 	dirFD, err := s.openUserDirFD(accountID, false)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer syscall.Close(dirFD)
 	fd, err := syscall.Openat(dirFD, name, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
-	if err != nil { return nil, fmt.Errorf("open account file: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("open account file: %w", err)
+	}
 	file := os.NewFile(uintptr(fd), name)
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		_ = file.Close()
-		if err != nil { return nil, fmt.Errorf("inspect account file: %w", err) }
+		if err != nil {
+			return nil, fmt.Errorf("inspect account file: %w", err)
+		}
 		return nil, errors.New("account file is not a regular file")
 	}
 	return file, nil
@@ -307,21 +334,35 @@ func (s *Store) RemoveFile(accountID, name string) (int64, error) {
 // usage was released. If the callback fails, the file remains deleted and the
 // caller must retain the charge; startup reconciliation repairs the overcount.
 func (s *Store) RemoveFileWithCallback(accountID, name string, afterRemove func(int64) error) (int64, error) {
-	if !validName(name) { return 0, ErrInvalidFileName }
+	if !validName(name) {
+		return 0, ErrInvalidFileName
+	}
 	unlock := s.lockAccount(accountID)
 	defer unlock()
 	dirFD, err := s.openUserDirFD(accountID, false)
-	if err != nil { return 0, err }
+	if err != nil {
+		return 0, err
+	}
 	defer syscall.Close(dirFD)
 	fd, err := syscall.Openat(dirFD, name, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
-	if err != nil { return 0, fmt.Errorf("open account file for deletion: %w", err) }
+	if err != nil {
+		return 0, fmt.Errorf("open account file for deletion: %w", err)
+	}
 	file := os.NewFile(uintptr(fd), name)
 	info, statErr := file.Stat()
 	_ = file.Close()
-	if statErr != nil { return 0, statErr }
-	if !info.Mode().IsRegular() { return 0, errors.New("refusing to delete a non-regular account file") }
-	if err := syscall.Unlinkat(dirFD, name); err != nil { return 0, fmt.Errorf("delete account file: %w", err) }
-	if err := syncDirectoryFD(dirFD); err != nil { return info.Size(), fmt.Errorf("file removed but directory sync failed: %w", err) }
+	if statErr != nil {
+		return 0, statErr
+	}
+	if !info.Mode().IsRegular() {
+		return 0, errors.New("refusing to delete a non-regular account file")
+	}
+	if err := syscall.Unlinkat(dirFD, name); err != nil {
+		return 0, fmt.Errorf("delete account file: %w", err)
+	}
+	if err := syncDirectoryFD(dirFD); err != nil {
+		return info.Size(), fmt.Errorf("file removed but directory sync failed: %w", err)
+	}
 	if info.Size() > 0 && afterRemove != nil {
 		if err := afterRemove(info.Size()); err != nil {
 			return info.Size(), fmt.Errorf("file deleted but quota reconciliation is required: %w", err)

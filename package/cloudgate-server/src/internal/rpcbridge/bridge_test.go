@@ -136,15 +136,15 @@ func TestAdminMethodsUseOnlyFixedRoutes(t *testing.T) {
 		method, input, httpMethod, path string
 	}{
 		{"whoami", `{"token":"session-token"}`, http.MethodGet, "/admin/me"},
-		{"quota_set", `{"token":"session-token","account_id":"`+id+`","quota_bytes":1048576}`, http.MethodPut, "/admin/accounts/"+id+"/quota"},
-		{"password_reset", `{"token":"session-token","account_id":"`+id+`","password":"new-password-123","force_change":true}`, http.MethodPost, "/admin/accounts/"+id+"/password"},
+		{"quota_set", `{"token":"session-token","account_id":"` + id + `","quota_bytes":1048576}`, http.MethodPut, "/admin/accounts/" + id + "/quota"},
+		{"password_reset", `{"token":"session-token","account_id":"` + id + `","password":"new-password-123","force_change":true}`, http.MethodPost, "/admin/accounts/" + id + "/password"},
 		{"password_change", `{"token":"session-token","password":"new-password-123"}`, http.MethodPost, "/auth/password"},
 		{"closures", `{"token":"session-token"}`, http.MethodGet, "/admin/closures"},
-		{"closure_review", `{"token":"session-token","request_id":"`+id+`","decision":"approve"}`, http.MethodPost, "/admin/closures/"+id+"/approve"},
+		{"closure_review", `{"token":"session-token","request_id":"` + id + `","decision":"approve"}`, http.MethodPost, "/admin/closures/" + id + "/approve"},
 		{"audit", `{"token":"session-token","limit":10,"offset":0}`, http.MethodGet, "/admin/audit?limit=10&offset=0"},
-		{"role_set", `{"token":"session-token","account_id":"`+id+`","role":"admin"}`, http.MethodPut, "/admin/accounts/"+id+"/role"},
-		{"role_set_revoke", `{"token":"session-token","account_id":"`+id+`","role":"user"}`, http.MethodPut, "/admin/accounts/"+id+"/role"},
-		{"password_reveal", `{"token":"session-token","account_id":"`+id+`"}`, http.MethodGet, "/admin/accounts/"+id+"/password"},
+		{"role_set", `{"token":"session-token","account_id":"` + id + `","role":"admin"}`, http.MethodPut, "/admin/accounts/" + id + "/role"},
+		{"role_set_revoke", `{"token":"session-token","account_id":"` + id + `","role":"user"}`, http.MethodPut, "/admin/accounts/" + id + "/role"},
+		{"password_reveal", `{"token":"session-token","account_id":"` + id + `"}`, http.MethodGet, "/admin/accounts/" + id + "/password"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.method, func(t *testing.T) {

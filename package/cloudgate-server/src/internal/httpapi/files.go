@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"net/url"
+	"os"
 	"syscall"
 
 	"github.com/q168/CloudGate/cloudgate-server/internal/account"
@@ -17,8 +17,8 @@ import (
 // FileAPI exposes the authenticated user's own files only. Account identity is
 // always taken from the verified session, never from request parameters.
 type FileAPI struct {
-	Accounts *store.AccountStore
-	Files *storage.Store
+	Accounts       *store.AccountStore
+	Files          *storage.Store
 	MaxUploadBytes int64
 }
 
@@ -64,7 +64,9 @@ func (api FileAPI) authenticate(w http.ResponseWriter, r *http.Request) (store.A
 
 func (api FileAPI) list(w http.ResponseWriter, r *http.Request) {
 	actor, ok := api.authenticate(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	items, err := api.Files.ListFiles(actor.ID)
 	if err != nil {
 		if errors.Is(err, syscall.EROFS) || errors.Is(err, syscall.ENODEV) || errors.Is(err, syscall.ENXIO) || errors.Is(err, syscall.ESTALE) || errors.Is(err, syscall.EIO) {
@@ -79,9 +81,13 @@ func (api FileAPI) list(w http.ResponseWriter, r *http.Request) {
 
 func (api FileAPI) upload(w http.ResponseWriter, r *http.Request) {
 	actor, ok := api.authenticate(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	max := api.MaxUploadBytes
-	if max <= 0 { max = 32 << 20 }
+	if max <= 0 {
+		max = 32 << 20
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, max+1)
 	name := r.PathValue("name")
 	n, err := api.Files.SaveFile(actor.ID, name, r.Body, max,
@@ -117,7 +123,9 @@ func (api FileAPI) upload(w http.ResponseWriter, r *http.Request) {
 
 func (api FileAPI) remove(w http.ResponseWriter, r *http.Request) {
 	actor, ok := api.authenticate(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	size, err := api.Files.RemoveFileWithCallback(actor.ID, r.PathValue("name"),
 		func(bytes int64) error { return api.Accounts.ReleaseStorageUsage(r.Context(), actor.ID, bytes) })
 	if err != nil {
@@ -146,7 +154,9 @@ func (api FileAPI) remove(w http.ResponseWriter, r *http.Request) {
 
 func (api FileAPI) download(w http.ResponseWriter, r *http.Request) {
 	actor, ok := api.authenticate(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	name := r.PathValue("name")
 	file, err := api.Files.OpenFile(actor.ID, name)
 	if err != nil {
@@ -167,7 +177,10 @@ func (api FileAPI) download(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil { http.Error(w, "file unavailable", http.StatusInternalServerError); return }
+	if err != nil {
+		http.Error(w, "file unavailable", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", info.Size()))
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
@@ -177,4 +190,3 @@ func (api FileAPI) download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 }
-

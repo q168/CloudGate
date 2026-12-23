@@ -18,8 +18,8 @@ import (
 
 	"github.com/q168/CloudGate/cloudgate-server/internal/account"
 	"github.com/q168/CloudGate/cloudgate-server/internal/httpapi"
-	"github.com/q168/CloudGate/cloudgate-server/internal/store"
 	"github.com/q168/CloudGate/cloudgate-server/internal/storage"
+	"github.com/q168/CloudGate/cloudgate-server/internal/store"
 )
 
 func main() {
@@ -62,31 +62,53 @@ func main() {
 			log.Fatalf("secure CloudGate data directory permissions: %v", chmodErr)
 		}
 		db, dbErr := store.OpenSQLite(context.Background(), filepath.Join(*dataDir, "cloudgate.db"))
-		if dbErr != nil { log.Fatalf("open CloudGate database: %v", dbErr) }
+		if dbErr != nil {
+			log.Fatalf("open CloudGate database: %v", dbErr)
+		}
 		migrationFS, fsErr := embeddedMigrations()
-		if fsErr != nil { log.Fatalf("load CloudGate migrations: %v", fsErr) }
-		if migrateErr := store.Migrate(context.Background(), db, migrationFS); migrateErr != nil { log.Fatalf("migrate CloudGate database: %v", migrateErr) }
+		if fsErr != nil {
+			log.Fatalf("load CloudGate migrations: %v", fsErr)
+		}
+		if migrateErr := store.Migrate(context.Background(), db, migrationFS); migrateErr != nil {
+			log.Fatalf("migrate CloudGate database: %v", migrateErr)
+		}
 		accountStore, storeErr := store.NewAccountStore(db, 24*time.Hour)
-		if storeErr != nil { log.Fatalf("initialize account store: %v", storeErr) }
+		if storeErr != nil {
+			log.Fatalf("initialize account store: %v", storeErr)
+		}
 		vaultKey, keyErr := account.LoadOrCreatePasswordVaultKey("/etc/cloudgate/password.key")
-		if keyErr != nil { log.Fatalf("initialize password vault key: %v", keyErr) }
+		if keyErr != nil {
+			log.Fatalf("initialize password vault key: %v", keyErr)
+		}
 		passwordVault, vaultErr := account.NewPasswordVault(vaultKey)
-		if vaultErr != nil { log.Fatalf("initialize password vault: %v", vaultErr) }
+		if vaultErr != nil {
+			log.Fatalf("initialize password vault: %v", vaultErr)
+		}
 		accountStore.SetPasswordVault(passwordVault)
 		fileStore, fileStoreErr := storage.New(*dataDir)
-		if fileStoreErr != nil { log.Fatalf("initialize CloudGate file storage: %v", fileStoreErr) }
+		if fileStoreErr != nil {
+			log.Fatalf("initialize CloudGate file storage: %v", fileStoreErr)
+		}
 		removedStaging, cleanupErr := fileStore.CleanupStagedUploads()
-		if cleanupErr != nil { log.Fatalf("clean abandoned CloudGate uploads: %v", cleanupErr) }
-		if removedStaging > 0 { log.Printf("removed %d abandoned upload staging files", removedStaging) }
+		if cleanupErr != nil {
+			log.Fatalf("clean abandoned CloudGate uploads: %v", cleanupErr)
+		}
+		if removedStaging > 0 {
+			log.Printf("removed %d abandoned upload staging files", removedStaging)
+		}
 		if err := reconcileStorageUsage(context.Background(), accountStore, fileStore); err != nil {
 			log.Fatalf("reconcile CloudGate storage usage: %v", err)
 		}
 		if *bootstrapPhone != "" {
 			randomPassword := make([]byte, 24)
-			if _, err := rand.Read(randomPassword); err != nil { log.Fatalf("generate bootstrap password: %v", err) }
+			if _, err := rand.Read(randomPassword); err != nil {
+				log.Fatalf("generate bootstrap password: %v", err)
+			}
 			bootstrapPassword := base64.RawURLEncoding.EncodeToString(randomPassword)
 			created, err := accountStore.BootstrapSuperadmin(context.Background(), *bootstrapPhone, bootstrapPassword)
-			if err != nil { log.Fatalf("bootstrap superadmin: %v", err) }
+			if err != nil {
+				log.Fatalf("bootstrap superadmin: %v", err)
+			}
 			fmt.Printf("CloudGate superadmin created for %s (id %s)\nTemporary password (shown once): %s\nChange it immediately after first login.\n", created.Phone, created.ID, bootstrapPassword)
 			return
 		}
@@ -145,8 +167,6 @@ func main() {
 		log.Fatalf("HTTP server: %v", err)
 	}
 }
-
-
 
 // watchPersistentMountIdentity terminates this process when the persistent
 // mount becomes available after an unavailable startup, disappears, or is

@@ -13,11 +13,11 @@ import (
 )
 
 const (
-	argonTime       uint32 = 2
-	argonMemoryKiB  uint32 = 32 * 1024
-	argonThreads    uint8  = 1
-	argonKeyBytes   uint32 = 32
-	argonSaltBytes         = 16
+	argonTime      uint32 = 2
+	argonMemoryKiB uint32 = 32 * 1024
+	argonThreads   uint8  = 1
+	argonKeyBytes  uint32 = 32
+	argonSaltBytes        = 16
 )
 
 var ErrPasswordMismatch = errors.New("password mismatch")

@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	backendOrigin = "http://127.0.0.1:9080"
-	maxInputBytes = 8 << 10
+	backendOrigin  = "http://127.0.0.1:9080"
+	maxInputBytes  = 8 << 10
 	maxOutputBytes = 1 << 20
 )
 
@@ -29,18 +29,18 @@ type Bridge struct {
 
 func New() *Bridge {
 	transport := &http.Transport{
-		Proxy: nil,
-		DialContext: (&net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-		MaxIdleConns: 4,
-		IdleConnTimeout: 30 * time.Second,
-		TLSHandshakeTimeout: 3 * time.Second,
+		Proxy:                 nil,
+		DialContext:           (&net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		MaxIdleConns:          4,
+		IdleConnTimeout:       30 * time.Second,
+		TLSHandshakeTimeout:   3 * time.Second,
 		ResponseHeaderTimeout: 10 * time.Second,
 	}
 	return &Bridge{
 		origin: backendOrigin,
 		client: &http.Client{
-			Transport: transport,
-			Timeout: 15 * time.Second,
+			Transport:     transport,
+			Timeout:       15 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
@@ -84,34 +84,34 @@ type accountsArgs struct {
 }
 
 type accountIDArgs struct {
-	Token string `json:"token"`
+	Token     string `json:"token"`
 	AccountID string `json:"account_id"`
 }
 type quotaArgs struct {
-	Token string `json:"token"`
-	AccountID string `json:"account_id"`
-	QuotaBytes int64 `json:"quota_bytes"`
+	Token      string `json:"token"`
+	AccountID  string `json:"account_id"`
+	QuotaBytes int64  `json:"quota_bytes"`
 }
 type passwordResetArgs struct {
-	Token string `json:"token"`
-	AccountID string `json:"account_id"`
-	Password string `json:"password"`
-	ForceChange bool `json:"force_change"`
+	Token       string `json:"token"`
+	AccountID   string `json:"account_id"`
+	Password    string `json:"password"`
+	ForceChange bool   `json:"force_change"`
 }
 
 type passwordChangeArgs struct {
-	Token string `json:"token"`
+	Token    string `json:"token"`
 	Password string `json:"password"`
 }
 type closureReviewArgs struct {
-	Token string `json:"token"`
+	Token     string `json:"token"`
 	RequestID string `json:"request_id"`
-	Decision string `json:"decision"`
+	Decision  string `json:"decision"`
 }
 type roleArgs struct {
-	Token string `json:"token"`
+	Token     string `json:"token"`
 	AccountID string `json:"account_id"`
-	Role string `json:"role"`
+	Role      string `json:"role"`
 }
 
 func decodeInput(r io.Reader, dst any) error {
@@ -155,63 +155,89 @@ func (b *Bridge) Call(ctx context.Context, method string, input io.Reader) (json
 		return b.request(ctx, http.MethodPost, "/auth/logout", args.Token, nil)
 	case "accounts", "audit":
 		var args accountsArgs
-		if err := decodeInput(input, &args); err != nil { return nil, err }
+		if err := decodeInput(input, &args); err != nil {
+			return nil, err
+		}
 		if !validToken(args.Token) || args.Limit < 1 || args.Limit > 200 || args.Offset < 0 || args.Offset > 1000000 {
 			return nil, errors.New("invalid paginated query")
 		}
 		route := "/admin/accounts"
-		if method == "audit" { route = "/admin/audit" }
+		if method == "audit" {
+			route = "/admin/audit"
+		}
 		path := route + "?limit=" + strconv.Itoa(args.Limit) + "&offset=" + strconv.Itoa(args.Offset)
 		return b.request(ctx, http.MethodGet, path, args.Token, nil)
 	case "quota_set":
 		var args quotaArgs
-		if err := decodeInput(input, &args); err != nil { return nil, err }
+		if err := decodeInput(input, &args); err != nil {
+			return nil, err
+		}
 		if !validToken(args.Token) || !validID(args.AccountID) || args.QuotaBytes < 0 {
 			return nil, errors.New("invalid quota request")
 		}
 		return b.request(ctx, http.MethodPut, "/admin/accounts/"+args.AccountID+"/quota", args.Token, map[string]int64{"quota_bytes": args.QuotaBytes})
 	case "password_change":
 		var args passwordChangeArgs
-		if err := decodeInput(input, &args); err != nil { return nil, err }
+		if err := decodeInput(input, &args); err != nil {
+			return nil, err
+		}
 		if !validToken(args.Token) || !validPassword(args.Password) {
 			return nil, errors.New("invalid password change request")
 		}
 		return b.request(ctx, http.MethodPost, "/auth/password", args.Token, map[string]string{"password": args.Password})
 	case "password_reset":
 		var args passwordResetArgs
-		if err := decodeInput(input, &args); err != nil { return nil, err }
+		if err := decodeInput(input, &args); err != nil {
+			return nil, err
+		}
 		if !validToken(args.Token) || !validID(args.AccountID) || !validPassword(args.Password) {
 			return nil, errors.New("invalid password reset request")
 		}
 		return b.request(ctx, http.MethodPost, "/admin/accounts/"+args.AccountID+"/password", args.Token, map[string]any{"password": args.Password, "force_change": args.ForceChange})
 	case "whoami":
 		var args tokenArgs
-		if err := decodeInput(input, &args); err != nil { return nil, err }
-		if !validToken(args.Token) { return nil, errors.New("invalid session token") }
+		if err := decodeInput(input, &args); err != nil {
+			return nil, err
+		}
+		if !validToken(args.Token) {
+			return nil, errors.New("invalid session token")
+		}
 		return b.request(ctx, http.MethodGet, "/admin/me", args.Token, nil)
 	case "closures":
 		var args tokenArgs
-		if err := decodeInput(input, &args); err != nil { return nil, err }
-		if !validToken(args.Token) { return nil, errors.New("invalid session token") }
+		if err := decodeInput(input, &args); err != nil {
+			return nil, err
+		}
+		if !validToken(args.Token) {
+			return nil, errors.New("invalid session token")
+		}
 		return b.request(ctx, http.MethodGet, "/admin/closures", args.Token, nil)
 	case "closure_review":
 		var args closureReviewArgs
-		if err := decodeInput(input, &args); err != nil { return nil, err }
+		if err := decodeInput(input, &args); err != nil {
+			return nil, err
+		}
 		if !validToken(args.Token) || !validID(args.RequestID) || (args.Decision != "approve" && args.Decision != "reject") {
 			return nil, errors.New("invalid closure review request")
 		}
 		return b.request(ctx, http.MethodPost, "/admin/closures/"+args.RequestID+"/"+args.Decision, args.Token, nil)
 	case "role_set":
 		var args roleArgs
-		if err := decodeInput(input, &args); err != nil { return nil, err }
+		if err := decodeInput(input, &args); err != nil {
+			return nil, err
+		}
 		if !validToken(args.Token) || !validID(args.AccountID) || (args.Role != "user" && args.Role != "admin" && args.Role != "superadmin") {
 			return nil, errors.New("invalid role request")
 		}
 		return b.request(ctx, http.MethodPut, "/admin/accounts/"+args.AccountID+"/role", args.Token, map[string]string{"role": args.Role})
 	case "password_reveal":
 		var args accountIDArgs
-		if err := decodeInput(input, &args); err != nil { return nil, err }
-		if !validToken(args.Token) || !validID(args.AccountID) { return nil, errors.New("invalid password reveal request") }
+		if err := decodeInput(input, &args); err != nil {
+			return nil, err
+		}
+		if !validToken(args.Token) || !validID(args.AccountID) {
+			return nil, errors.New("invalid password reveal request")
+		}
 		return b.request(ctx, http.MethodGet, "/admin/accounts/"+args.AccountID+"/password", args.Token, nil)
 	default:
 		return nil, errors.New("method not allowed")
@@ -223,13 +249,19 @@ func validPassword(password string) bool {
 }
 
 func validID(id string) bool {
-	if len(id) != 36 { return false }
+	if len(id) != 36 {
+		return false
+	}
 	for i, ch := range id {
 		switch i {
 		case 8, 13, 18, 23:
-			if ch != '-' { return false }
+			if ch != '-' {
+				return false
+			}
 		default:
-			if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')) { return false }
+			if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')) {
+				return false
+			}
 		}
 	}
 	return true

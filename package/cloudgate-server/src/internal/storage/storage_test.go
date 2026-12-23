@@ -215,42 +215,59 @@ func TestCleanupStagedUploadsRemovesOnlyRegularStagingFiles(t *testing.T) {
 func TestMeasureUsageCountsAllRegularFilesButNotStagingOrSymlinks(t *testing.T) {
 	s := newTestStore(t)
 	dir := filepath.Join(s.root, testAccountA)
-	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	for name, data := range map[string]string{
-		"visible.txt": "1234",
-		"bad\x01name": "123456",
+		"visible.txt":   "1234",
+		"bad\x01name":   "123456",
 		".upload-stale": "partial-data",
 	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	outside := filepath.Join(t.TempDir(), "outside")
-	if err := os.WriteFile(outside, []byte("not-accounted"), 0600); err != nil { t.Fatal(err) }
-	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil { t.Fatal(err) }
-	if err := os.Mkdir(filepath.Join(dir, "subdir"), 0700); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(outside, []byte("not-accounted"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "subdir"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	used, err := s.MeasureUsage(testAccountA)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if used != 10 {
 		t.Fatalf("measured usage = %d, want 10", used)
 	}
 }
 
-
 func TestCreateFileRollsBackWhenDirectorySyncFails(t *testing.T) {
 	s := newTestStore(t)
 	dirFD, err := s.openUserDirFD(testAccountA, true)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer syscall.Close(dirFD)
 
 	calls := 0
 	n, err := createFileAt(dirFD, "sync-failure.bin", strings.NewReader("payload"), func(int) error {
 		calls++
-		if calls == 1 { return syscall.EIO }
+		if calls == 1 {
+			return syscall.EIO
+		}
 		return nil
 	})
 	if err == nil || errors.Is(err, ErrStorageStateUncertain) || n != 7 {
 		t.Fatalf("createFileAt = %d, %v; expected ordinary sync error after successful rollback", n, err)
 	}
-	if calls != 2 { t.Fatalf("sync callback called %d times, want 2", calls) }
+	if calls != 2 {
+		t.Fatalf("sync callback called %d times, want 2", calls)
+	}
 	if _, err := syscall.Openat(dirFD, "sync-failure.bin", syscall.O_RDONLY|syscall.O_NOFOLLOW, 0); !errors.Is(err, syscall.ENOENT) {
 		t.Fatalf("partial file remains after confirmed rollback: %v", err)
 	}
@@ -259,7 +276,9 @@ func TestCreateFileRollsBackWhenDirectorySyncFails(t *testing.T) {
 func TestCreateFileReportsUncertainStateWhenRollbackSyncFails(t *testing.T) {
 	s := newTestStore(t)
 	dirFD, err := s.openUserDirFD(testAccountA, true)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer syscall.Close(dirFD)
 
 	calls := 0
@@ -270,15 +289,21 @@ func TestCreateFileReportsUncertainStateWhenRollbackSyncFails(t *testing.T) {
 	if !errors.Is(err, ErrStorageStateUncertain) {
 		t.Fatalf("error = %v, want ErrStorageStateUncertain", err)
 	}
-	if calls != 2 { t.Fatalf("sync callback called %d times, want 2", calls) }
+	if calls != 2 {
+		t.Fatalf("sync callback called %d times, want 2", calls)
+	}
 }
 
 func TestOpenFileRejectsFIFOWithoutBlocking(t *testing.T) {
 	s := newTestStore(t)
 	dir := filepath.Join(s.root, testAccountA)
-	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	fifo := filepath.Join(dir, "pipe")
-	if err := syscall.Mkfifo(fifo, 0600); err != nil { t.Fatal(err) }
+	if err := syscall.Mkfifo(fifo, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.OpenFile(testAccountA, "pipe"); err == nil {
 		t.Fatal("OpenFile accepted a FIFO as a regular file")
 	}
@@ -286,13 +311,22 @@ func TestOpenFileRejectsFIFOWithoutBlocking(t *testing.T) {
 
 func TestOpenAndRemoveUsePrivateDirectoryFD(t *testing.T) {
 	s := newTestStore(t)
-	if _, err := s.CreateFile(testAccountA, "fd-safe.bin", strings.NewReader("payload")); err != nil { t.Fatal(err) }
+	if _, err := s.CreateFile(testAccountA, "fd-safe.bin", strings.NewReader("payload")); err != nil {
+		t.Fatal(err)
+	}
 	f, err := s.OpenFile(testAccountA, "fd-safe.bin")
-	if err != nil { t.Fatal(err) }
-	got, err := io.ReadAll(f); _ = f.Close()
-	if err != nil || string(got) != "payload" { t.Fatalf("read=%q err=%v", got, err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(f)
+	_ = f.Close()
+	if err != nil || string(got) != "payload" {
+		t.Fatalf("read=%q err=%v", got, err)
+	}
 	n, err := s.RemoveFile(testAccountA, "fd-safe.bin")
-	if err != nil || n != int64(len("payload")) { t.Fatalf("remove=%d err=%v", n, err) }
+	if err != nil || n != int64(len("payload")) {
+		t.Fatalf("remove=%d err=%v", n, err)
+	}
 }
 
 func TestAccountMutationLockSerializesSameAccount(t *testing.T) {
@@ -306,10 +340,14 @@ func TestAccountMutationLockSerializesSameAccount(t *testing.T) {
 			defer wg.Done()
 			unlock := s.lockAccount(testAccountA)
 			defer unlock()
-			if inside.Add(1) != 1 { violations.Add(1) }
+			if inside.Add(1) != 1 {
+				violations.Add(1)
+			}
 			inside.Add(-1)
 		}()
 	}
 	wg.Wait()
-	if got := violations.Load(); got != 0 { t.Fatalf("same-account mutations overlapped %d times", got) }
+	if got := violations.Load(); got != 0 {
+		t.Fatalf("same-account mutations overlapped %d times", got)
+	}
 }

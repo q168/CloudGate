@@ -20,7 +20,7 @@ func testMountIdentity(t *testing.T, dataDir, mountInfo string) string {
 }
 
 type fakeReadinessDB struct {
-	err error
+	err   error
 	calls int
 }
 
@@ -121,15 +121,14 @@ func TestReadinessHandlerRejectsReplacementMount(t *testing.T) {
 	}
 }
 
-
 func TestMountIdentityRequiresRestart(t *testing.T) {
 	mountErr := errors.New("mount absent")
 	tests := []struct {
-		name string
+		name     string
 		expected string
-		current string
-		err error
-		want bool
+		current  string
+		err      error
+		want     bool
 	}{
 		{name: "same mount remains", expected: "mount-a", current: "mount-a", want: false},
 		{name: "replacement mount", expected: "mount-a", current: "mount-b", want: true},

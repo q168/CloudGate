@@ -70,7 +70,6 @@ func (s *AccountStore) ReleaseStorageUsage(ctx context.Context, accountID string
 	return nil
 }
 
-
 // SetMeasuredStorageUsage replaces the recorded byte count with a measured
 // filesystem total during single-process startup reconciliation. Callers must
 // ensure file mutations are not being served concurrently.

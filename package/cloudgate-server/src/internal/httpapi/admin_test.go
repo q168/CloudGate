@@ -18,32 +18,52 @@ func newAdminAPITest(t *testing.T) (http.Handler, string, string, string, func()
 	t.Helper()
 	ctx := context.Background()
 	db, err := store.OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
-	if err != nil { t.Fatal(err) }
-	if err := store.Migrate(ctx, db, os.DirFS("../../migrations")); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Migrate(ctx, db, os.DirFS("../../migrations")); err != nil {
+		t.Fatal(err)
+	}
 	accounts, err := store.NewAccountStore(db, time.Hour)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	grants := []store.ConsentGrant{
 		{Kind: account.ConsentWiFi, Version: "1"},
 		{Kind: account.ConsentStorage, Version: "1"},
 		{Kind: account.ConsentPrivacy, Version: "1"},
 	}
 	super, err := accounts.Register(ctx, "13800138041", "superadmin-initial-password", grants)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	admin, err := accounts.Register(ctx, "13800138042", "ordinary-admin-password", grants)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().Unix()
-	if _, err := db.ExecContext(ctx, "INSERT INTO account_roles(account_id,role,granted_at) VALUES(?,?,?)", super.ID, "superadmin", now); err != nil { t.Fatal(err) }
-	if _, err := db.ExecContext(ctx, "INSERT INTO account_roles(account_id,role,granted_at) VALUES(?,?,?)", admin.ID, "admin", now); err != nil { t.Fatal(err) }
+	if _, err := db.ExecContext(ctx, "INSERT INTO account_roles(account_id,role,granted_at) VALUES(?,?,?)", super.ID, "superadmin", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO account_roles(account_id,role,granted_at) VALUES(?,?,?)", admin.ID, "admin", now); err != nil {
+		t.Fatal(err)
+	}
 	superSession, err := accounts.Login(ctx, "13800138041", "superadmin-initial-password")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	adminSession, err := accounts.Login(ctx, "13800138042", "ordinary-admin-password")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	return (AdminAPI{Accounts: accounts}).Handler(), superSession.Token, adminSession.Token, super.ID, func() { _ = db.Close() }
 }
 
 func callAdminAPI(handler http.Handler, method, path, token, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	if token != "" { req.Header.Set("Authorization", "Bearer "+token) }
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

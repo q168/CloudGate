@@ -6,8 +6,8 @@ package account
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -98,7 +98,6 @@ func ValidateConsents(kinds []ConsentKind) error {
 
 // Phone numbers are accepted only in the documented canonical 11-digit form;
 // no trimming or normalization is performed.
-
 
 // NewUserID creates an RFC 4122 version 4 UUID suitable for an opaque
 // account identifier and storage-directory name.
