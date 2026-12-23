@@ -90,10 +90,13 @@ func main() {
 	} else {
 		log.Printf("administrator API disabled until persistent storage is mounted: %v", mountErr)
 	}
-	mux.Handle("/admin/", adminRoutes)
-	mux.Handle("/auth/", authRoutes)
-	mux.Handle("/files", fileRoutes)
-	mux.Handle("/files/", fileRoutes)
+	guardedAdmin := persistentMountGuard(*dataDir, "/proc/self/mountinfo", adminRoutes)
+	guardedAuth := persistentMountGuard(*dataDir, "/proc/self/mountinfo", authRoutes)
+	guardedFiles := persistentMountGuard(*dataDir, "/proc/self/mountinfo", fileRoutes)
+	mux.Handle("/admin/", guardedAdmin)
+	mux.Handle("/auth/", guardedAuth)
+	mux.Handle("/files", guardedFiles)
+	mux.Handle("/files/", guardedFiles)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
