@@ -13,7 +13,7 @@ import (
 
 func TestAccountRegistrationLoginAndSessionRevocation(t *testing.T) {
 	ctx := context.Background()
-	dir := t.TempDir()
+	dir := privateTestDir(t)
 	db, err := OpenSQLite(ctx, filepath.Join(dir, "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
