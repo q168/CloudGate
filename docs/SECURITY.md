@@ -36,7 +36,7 @@ Registration and login are protected by bounded process-local fixed-window count
 - Startup verifies that the configured data directory is an exact mount point before opening the database or file store.
 - Every stateful `/auth`, `/admin`, and `/files` request rechecks the mount and private directory permissions. If the disk is unmounted, these routes fail closed with HTTP 503.
 - The service records the mount identity at startup (mount ID, device number, filesystem root/type/source). Replacing or remounting a different filesystem at the same path does not restore service; restart CloudGate after confirming the intended disk is mounted.
-- `/healthz` remains a process liveness check. `/readyz` checks whether a mount currently exists; neither endpoint replaces the per-request guard.
+- `/healthz` remains a process liveness check. `/readyz` requires initialized services, the same pinned mount identity recorded at startup, private storage-directory permissions, and a successful bounded SQLite ping. A replacement filesystem at the same path must not be reported ready; neither endpoint replaces the per-request guard.
 - There remains a small time-of-check/time-of-use window between checking mountinfo and the filesystem operation. File operations are additionally anchored to directory file descriptors, but mount replacement/removal and kernel I/O failure behavior still require explicit target-device testing.
 
 
