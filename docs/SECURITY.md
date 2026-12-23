@@ -37,7 +37,7 @@ Registration and login are protected by bounded process-local fixed-window count
 - Every stateful `/auth`, `/admin`, and `/files` request rechecks the mount and private directory permissions. If the disk is unmounted, these routes fail closed with HTTP 503.
 - The service records the mount identity at startup (mount ID, device number, filesystem root/type/source). Replacing or remounting a different filesystem at the same path does not restore service; restart CloudGate after confirming the intended disk is mounted.
 - `/healthz` remains a process liveness check. `/readyz` checks whether a mount currently exists; neither endpoint replaces the per-request guard.
-- There remains a small time-of-check/time-of-use window between checking mountinfo and the filesystem operation. Production hardening should use directory file descriptors/openat-style operations and explicit mount lifecycle supervision; abrupt hardware removal must still be tested on the target kernel and filesystem.
+- There remains a small time-of-check/time-of-use window between checking mountinfo and the filesystem operation. File operations are additionally anchored to directory file descriptors, but mount replacement/removal and kernel I/O failure behavior still require explicit target-device testing.
 
 
 ## Filesystem operation boundary
@@ -46,4 +46,5 @@ Registration and login are protected by bounded process-local fixed-window count
 - Upload publication uses a same-directory hard link via `/proc/self/fd/<dirfd>` to preserve no-replace semantics while remaining anchored to the pinned directory. Upload therefore requires procfs to be mounted; if it is unavailable, publication fails closed.
 - Remaining path-based operations are limited to initial validation/opening of the configured storage root and non-request startup mount verification. Physical disk removal and filesystem behavior still require target-device testing.
 - Uploads/deletes should fail closed on `EROFS`; `ENOSPC`/`EDQUOT` are reported as insufficient storage. Validate these errno mappings on the target Linux/OpenWrt filesystem.
+- `CreateFile` removes partial files and syncs the directory before returning an ordinary error. If removal or rollback sync cannot be confirmed, it returns `ErrStorageStateUncertain`; callers must retain quota until startup reconciliation measures actual disk usage.
 - Hardware removal can still invalidate open descriptors and interrupt in-flight I/O. The service must return errors and never interpret them as successful persistence; physical unplug/replug testing remains mandatory.
