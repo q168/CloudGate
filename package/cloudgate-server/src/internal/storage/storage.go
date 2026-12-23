@@ -234,32 +234,63 @@ func (s *Store) userDir(accountID string, create bool) (string, error) {
 	return dir, nil
 }
 
+// ErrStorageStateUncertain means a file operation failed and its rollback
+// could not be durably confirmed. Callers must retain any quota reservation
+// and let startup reconciliation determine the actual on-disk usage.
+var ErrStorageStateUncertain = errors.New("storage state is uncertain")
+
 // CreateFile creates a new regular file without following symlinks or
-// overwriting an existing name. Callers must reserve quota before invoking it
-// and release that reservation if this method returns an error.
+// overwriting an existing name. On ordinary errors it removes the partial
+// file and syncs the directory before returning. If rollback cannot be
+// confirmed, it returns ErrStorageStateUncertain and callers must retain quota.
 func (s *Store) CreateFile(accountID, name string, src io.Reader) (int64, error) {
-	if !validName(name) { return 0, ErrInvalidFileName }
-	if src == nil { return 0, errors.New("file source is required") }
+	if !validName(name) {
+		return 0, ErrInvalidFileName
+	}
+	if src == nil {
+		return 0, errors.New("file source is required")
+	}
 	dirFD, err := s.openUserDirFD(accountID, true)
-	if err != nil { return 0, err }
+	if err != nil {
+		return 0, err
+	}
 	defer syscall.Close(dirFD)
+	return createFileAt(dirFD, name, src, syncDirectoryFD)
+}
+
+func createFileAt(dirFD int, name string, src io.Reader, syncDir func(int) error) (int64, error) {
 	fd, err := syscall.Openat(dirFD, name, syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0600)
 	if err != nil {
-		if errors.Is(err, syscall.EEXIST) { return 0, ErrFileExists }
+		if errors.Is(err, syscall.EEXIST) {
+			return 0, ErrFileExists
+		}
 		return 0, fmt.Errorf("create account file: %w", err)
 	}
 	file := os.NewFile(uintptr(fd), name)
 	n, copyErr := io.Copy(file, src)
-	if copyErr == nil { copyErr = file.Sync() }
-	closeErr := file.Close()
-	if copyErr != nil || closeErr != nil {
-		_ = syscall.Unlinkat(dirFD, name)
-		_ = syncDirectoryFD(dirFD)
-		if copyErr != nil { return n, fmt.Errorf("write account file: %w", copyErr) }
-		return n, fmt.Errorf("close account file: %w", closeErr)
+	if copyErr == nil {
+		copyErr = file.Sync()
 	}
-	if err := syncDirectoryFD(dirFD); err != nil { return n, fmt.Errorf("sync created account file: %w", err) }
-	return n, nil
+	closeErr := file.Close()
+
+	var operationErr error
+	if copyErr != nil {
+		operationErr = fmt.Errorf("write account file: %w", copyErr)
+	} else if closeErr != nil {
+		operationErr = fmt.Errorf("close account file: %w", closeErr)
+	} else if err := syncDir(dirFD); err != nil {
+		operationErr = fmt.Errorf("sync created account file: %w", err)
+	} else {
+		return n, nil
+	}
+
+	if unlinkErr := syscall.Unlinkat(dirFD, name); unlinkErr != nil && !errors.Is(unlinkErr, syscall.ENOENT) {
+		return n, fmt.Errorf("%w: %v; remove partial file: %v", ErrStorageStateUncertain, operationErr, unlinkErr)
+	}
+	if syncErr := syncDir(dirFD); syncErr != nil {
+		return n, fmt.Errorf("%w: %v; sync rollback: %v", ErrStorageStateUncertain, operationErr, syncErr)
+	}
+	return n, operationErr
 }
 
 // OpenFile opens only regular files and refuses to follow a final-component
