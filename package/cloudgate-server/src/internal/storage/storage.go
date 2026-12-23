@@ -142,8 +142,8 @@ type Store struct {
 // accounts to make progress concurrently. The fixed stripe array is bounded.
 func (s *Store) lockAccount(accountID string) func() {
 	index := 0
-	if len(accountID) >= 2 {
-		index = int(accountID[0]^accountID[1]) % len(s.accountLocks)
+	for i := 0; i < len(accountID); i++ {
+		index = (index*31 + int(accountID[i])) % len(s.accountLocks)
 	}
 	lock := &s.accountLocks[index]
 	lock.Lock()
