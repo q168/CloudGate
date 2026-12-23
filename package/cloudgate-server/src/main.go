@@ -38,6 +38,8 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
+	var readinessDB interface { PingContext(context.Context) error }
+	servicesReady := false
 
 	// Keep diagnostics available when the data disk is absent, but never
 	// initialize account storage on the router overlay.
@@ -86,6 +88,8 @@ func main() {
 		adminRoutes = (httpapi.AdminAPI{Accounts: accountStore}).Handler()
 		authRoutes = (httpapi.AuthAPI{Accounts: accountStore, Limiter: httpapi.NewRateLimiter(4096)}).Handler()
 		fileRoutes = (httpapi.FileAPI{Accounts: accountStore, Files: fileStore, MaxUploadBytes: 32 << 20}).Handler()
+		readinessDB = db
+		servicesReady = true
 		defer db.Close()
 	} else {
 		log.Printf("administrator API disabled until persistent storage is mounted: %v", mountErr)
@@ -102,15 +106,26 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok\n"))
 	})
-	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		if !servicesReady || readinessDB == nil {
+			http.Error(w, "CloudGate services are not initialized", http.StatusServiceUnavailable)
+			return
+		}
 		if mountErr := verifyPersistentMount(*dataDir, "/proc/self/mountinfo"); mountErr != nil {
 			log.Printf("persistent storage not ready: %v", mountErr)
 			http.Error(w, "persistent storage is not ready", http.StatusServiceUnavailable)
 			return
 		}
+		pingCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := readinessDB.PingContext(pingCtx); err != nil {
+			log.Printf("CloudGate database not ready: %v", err)
+			http.Error(w, "CloudGate database is not ready", http.StatusServiceUnavailable)
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ready\n"))
+		_, _ = w.Write([]byte("ready\\n"))
 	})
 
 	server := &http.Server{
