@@ -17,7 +17,9 @@ import (
 func newRegistrationHandler(t *testing.T) http.Handler {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.OpenSQLite(ctx, filepath.Join(t.TempDir(), "cloudgate.db"))
+	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil { t.Fatal(err) }
+	db, err := store.OpenSQLite(ctx, filepath.Join(root, "cloudgate.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
