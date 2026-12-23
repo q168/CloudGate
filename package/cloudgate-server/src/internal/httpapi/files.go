@@ -124,7 +124,7 @@ func (api FileAPI) remove(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid file name", http.StatusBadRequest)
 			return
 		}
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ELOOP) {
 			http.NotFound(w, r)
 			return
 		}
@@ -164,7 +164,7 @@ func (api FileAPI) download(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		if errors.Is(err, syscall.ENODEV) || errors.Is(err, syscall.ESTALE) || errors.Is(err, syscall.EROFS) {
+		if errors.Is(err, syscall.ENODEV) || errors.Is(err, syscall.ENXIO) || errors.Is(err, syscall.ESTALE) || errors.Is(err, syscall.EIO) || errors.Is(err, syscall.EROFS) {
 			http.Error(w, "storage is unavailable", http.StatusServiceUnavailable)
 			return
 		}
