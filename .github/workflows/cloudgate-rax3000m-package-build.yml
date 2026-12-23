@@ -66,11 +66,17 @@ jobs:
           cp -a package/cloudgate-server/. openwrt/package/cloudgate-server/
           mkdir -p openwrt/feeds/luci/applications/luci-app-cloudgate
           cp -a package/luci-app-cloudgate/. openwrt/feeds/luci/applications/luci-app-cloudgate/
-          mkdir -p openwrt/package/feeds/luci
-          ln -s ../../../feeds/luci/applications/luci-app-cloudgate openwrt/package/feeds/luci/luci-app-cloudgate
           test -s openwrt/package/cloudgate-server/Makefile
           test -s openwrt/feeds/luci/applications/luci-app-cloudgate/Makefile
-          test -L openwrt/package/feeds/luci/luci-app-cloudgate
+
+      - name: Reindex pinned LuCI feed and install CloudGate
+        working-directory: openwrt
+        run: |
+          set -eu
+          ./scripts/feeds update -i luci
+          ./scripts/feeds install -p luci luci-app-cloudgate
+          test -L package/feeds/luci/luci-app-cloudgate
+          test -f package/feeds/luci/luci-app-cloudgate/Makefile
 
       - name: Configure package-only target build
         working-directory: openwrt
