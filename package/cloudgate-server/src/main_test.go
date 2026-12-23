@@ -120,3 +120,29 @@ func TestReadinessHandlerRejectsReplacementMount(t *testing.T) {
 		t.Fatalf("database ping calls=%d, want 0 for replacement mount", db.calls)
 	}
 }
+
+
+func TestMountIdentityRequiresRestart(t *testing.T) {
+	mountErr := errors.New("mount absent")
+	tests := []struct {
+		name string
+		expected string
+		current string
+		err error
+		want bool
+	}{
+		{name: "same mount remains", expected: "mount-a", current: "mount-a", want: false},
+		{name: "replacement mount", expected: "mount-a", current: "mount-b", want: true},
+		{name: "mount disappeared", expected: "mount-a", err: mountErr, want: true},
+		{name: "missing at startup remains missing", want: false},
+		{name: "mount appears after missing startup", current: "mount-a", want: true},
+		{name: "still missing after missing startup", err: mountErr, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := mountIdentityRequiresRestart(tt.expected, tt.current, tt.err); got != tt.want {
+				t.Fatalf("mountIdentityRequiresRestart()=%v, want %v", got, tt.want)
+			}
+		})
+	}
+}
