@@ -129,6 +129,39 @@ func TestRemoveFileReturnsExactSize(t *testing.T) {
 	}
 }
 
+func TestRemoveFileWithCallbackRunsAfterDurableRemoval(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.CreateFile(testAccountA, "quota.bin", strings.NewReader("123456")); err != nil {
+		t.Fatal(err)
+	}
+	var released int64
+	size, err := s.RemoveFileWithCallback(testAccountA, "quota.bin", func(n int64) error {
+		if _, statErr := os.Stat(filepath.Join(s.root, testAccountA, "quota.bin")); !os.IsNotExist(statErr) {
+			t.Fatalf("quota callback ran before file removal was visible: %v", statErr)
+		}
+		released += n
+		return nil
+	})
+	if err != nil || size != 6 || released != 6 {
+		t.Fatalf("remove=%d err=%v released=%d; want 6, nil, 6", size, err, released)
+	}
+}
+
+func TestRemoveFileWithCallbackFailureKeepsFileDeleted(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.CreateFile(testAccountA, "quota-error.bin", strings.NewReader("123")); err != nil {
+		t.Fatal(err)
+	}
+	wantErr := errors.New("database unavailable")
+	size, err := s.RemoveFileWithCallback(testAccountA, "quota-error.bin", func(int64) error { return wantErr })
+	if size != 3 || !errors.Is(err, wantErr) {
+		t.Fatalf("remove=%d err=%v; want size 3 and callback error", size, err)
+	}
+	if _, statErr := os.Stat(filepath.Join(s.root, testAccountA, "quota-error.bin")); !os.IsNotExist(statErr) {
+		t.Fatalf("file should remain deleted when quota callback fails: %v", statErr)
+	}
+}
+
 func TestCleanupStagedUploadsRemovesOnlyRegularStagingFiles(t *testing.T) {
 	s := newTestStore(t)
 	accountDir := filepath.Join(s.root, testAccountA)
