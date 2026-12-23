@@ -62,11 +62,15 @@ jobs:
       - name: Overlay CloudGate packages
         run: |
           set -eu
-          mkdir -p openwrt/package/cloudgate-server openwrt/package/luci-app-cloudgate
+          mkdir -p openwrt/package/cloudgate-server
           cp -a package/cloudgate-server/. openwrt/package/cloudgate-server/
-          cp -a package/luci-app-cloudgate/. openwrt/package/luci-app-cloudgate/
+          mkdir -p openwrt/feeds/luci/applications/luci-app-cloudgate
+          cp -a package/luci-app-cloudgate/. openwrt/feeds/luci/applications/luci-app-cloudgate/
+          mkdir -p openwrt/package/feeds/luci
+          ln -s ../../../feeds/luci/applications/luci-app-cloudgate openwrt/package/feeds/luci/luci-app-cloudgate
           test -s openwrt/package/cloudgate-server/Makefile
-          test -s openwrt/package/luci-app-cloudgate/Makefile
+          test -s openwrt/feeds/luci/applications/luci-app-cloudgate/Makefile
+          test -L openwrt/package/feeds/luci/luci-app-cloudgate
 
       - name: Configure package-only target build
         working-directory: openwrt
@@ -90,7 +94,7 @@ jobs:
 
       - name: Build CloudGate LuCI IPK
         working-directory: openwrt
-        run: make package/luci-app-cloudgate/compile -j2 V=s
+        run: make package/feeds/luci/luci-app-cloudgate/compile -j2 V=s
 
       - name: Verify and upload IPKs
         run: |
