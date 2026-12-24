@@ -46,9 +46,12 @@ jobs:
         run: |
           set -eux
           cd "$SDK_DIR"
-          test -f .config
+          BASE=https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic
+          curl -fL "$BASE/config.buildinfo" -o /tmp/config.buildinfo
+          cp /tmp/config.buildinfo .config
+          make defconfig
           grep -E 'CONFIG_TARGET_mediatek=y|CONFIG_TARGET_mediatek_filogic=y' .config
-          curl -fL https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/feeds.buildinfo -o /tmp/feeds.buildinfo
+          curl -fL "$BASE/feeds.buildinfo" -o /tmp/feeds.buildinfo
           cat /tmp/feeds.buildinfo
           ./scripts/feeds update -a
           while read -r kind name url; do
@@ -86,31 +89,31 @@ jobs:
           grep -Fx 'CONFIG_PACKAGE_cloudgate-server=m' .config
           grep -Fx 'CONFIG_PACKAGE_luci-app-cloudgate=m' .config
 
-      - name: Build both CloudGate IPKs with official SDK
+      - name: Build both CloudGate packages with official SDK
         run: |
           set -eux
           cd "$SDK_DIR"
           make package/cloudgate-server/compile -j2 V=s
           make package/feeds/luci/luci-app-cloudgate/compile -j2 V=s
 
-      - name: Verify and stage both IPKs
+      - name: Verify and stage both packages
         run: |
           set -eux
           mkdir -p artifacts reports
-          find "${{ env.SDK_DIR }}/bin/packages" -type f \( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' \) -size +0c -print | sort | tee reports/ipks.txt
-          test "$(grep -c '/cloudgate-server_.*\.ipk$' reports/ipks.txt)" -eq 1
-          test "$(grep -c '/luci-app-cloudgate_.*\.ipk$' reports/ipks.txt)" -eq 1
-          while IFS= read -r file; do cp "$file" artifacts/; done < reports/ipks.txt
-          sha256sum artifacts/*.ipk | tee reports/sha256sums.txt
+          find "${{ env.SDK_DIR }}/bin/packages" -type f \( -name 'cloudgate-server-*.apk' -o -name 'luci-app-cloudgate-*.apk' \) -size +0c -print | sort | tee reports/packages.txt
+          test "$(grep -c '/cloudgate-server-.*\.apk$' reports/packages.txt)" -eq 1
+          test "$(grep -c '/luci-app-cloudgate-.*\.apk$' reports/packages.txt)" -eq 1
+          while IFS= read -r file; do cp "$file" artifacts/; done < reports/packages.txt
+          sha256sum artifacts/*.apk | tee reports/sha256sums.txt
           cp "${{ env.SDK_DIR }}/.config" reports/sdk-config.txt
           git -C cloudgate rev-parse HEAD > reports/cloudgate-commit.txt
 
-      - name: Upload verified CloudGate IPKs
+      - name: Upload verified CloudGate packages
         uses: actions/upload-artifact@v4
         with:
           name: cloudgate-official-sdk-25.12.7
           path: |
-            artifacts/*.ipk
+            artifacts/*.apk
             reports/
           if-no-files-found: error
           retention-days: 30
