@@ -11,7 +11,7 @@ PKG_BUILD_DEPENDS:=golang/host
 # that include selects the Go-specific Build/Configure and Build/Compile rules
 # at parse time when GO_PKG is non-empty.
 GO_PKG:=github.com/q168/CloudGate/cloudgate-server
-GO_PKG_BUILD_PKG:=. ./cmd/cloudgate-admin
+GO_PKG_BUILD_PKG:=$(GO_PKG) $(GO_PKG)/cmd/cloudgate-admin
 
 include $(INCLUDE_DIR)/package.mk
 include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
