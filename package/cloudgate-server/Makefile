@@ -2,16 +2,19 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cloudgate-server
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=22
+PKG_RELEASE:=23
 PKG_LICENSE:=Apache-2.0 BSD-3-Clause MIT
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 PKG_BUILD_DEPENDS:=golang/host
 
-include $(INCLUDE_DIR)/package.mk
-include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
-
+# The Go package metadata must be set before golang-package.mk is included:
+# that include selects the Go-specific Build/Configure and Build/Compile rules
+# at parse time when GO_PKG is non-empty.
 GO_PKG:=github.com/q168/CloudGate/cloudgate-server
 GO_PKG_BUILD_PKG:=. ./cmd/cloudgate-admin
+
+include $(INCLUDE_DIR)/package.mk
+include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
 define Package/cloudgate-server
   SECTION:=utils
