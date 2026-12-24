@@ -43,7 +43,6 @@ jobs:
           echo "SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
 
       - name: Verify SDK target and official feed pins
-        working-directory: ${{ env.SDK_DIR }}
         run: |
           set -eux
           cd "$SDK_DIR"
