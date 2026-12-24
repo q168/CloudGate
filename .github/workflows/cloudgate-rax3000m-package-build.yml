@@ -97,6 +97,10 @@ jobs:
           grep -Fx 'CONFIG_PACKAGE_cloudgate-server=m' .config
           grep -Fx 'CONFIG_PACKAGE_luci-app-cloudgate=m' .config
 
+      - name: Install pinned-tree host tools
+        working-directory: openwrt
+        run: make tools/install -j2 V=s
+
       - name: Build CloudGate backend IPK
         working-directory: openwrt
         run: make package/cloudgate-server/compile -j2 V=s
