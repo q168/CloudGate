@@ -1,0 +1,81 @@
+name: CloudGate upstream 25.12.7 backend IPK diagnostic
+
+on:
+  push:
+    branches: ["ci/upstream-25.12.7-backend"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudgate-upstream-backend-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: cloudgate
+      - uses: actions/checkout@v4
+        with:
+          repository: openwrt/openwrt
+          ref: v25.12.7
+          path: openwrt
+          fetch-depth: 0
+      - name: Verify upstream release source
+        working-directory: openwrt
+        run: |
+          set -eux
+          test "$(git describe --tags --exact-match HEAD)" = "v25.12.7"
+          git rev-parse HEAD | tee ../cloudgate-upstream-commit.txt
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential clang flex bison g++ gawk gcc-multilib gettext git libncurses-dev libssl-dev python3 python3-dev python3-setuptools rsync swig unzip zlib1g-dev file wget curl ccache libelf-dev xsltproc
+      - name: Update and install feeds
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+      - name: Overlay backend package
+        run: |
+          set -eux
+          mkdir -p openwrt/package/cloudgate-server
+          cp -a cloudgate/package/cloudgate-server/. openwrt/package/cloudgate-server/
+      - name: Configure RAX3000M package target
+        working-directory: openwrt
+        run: |
+          cat >> .config <<'EOF'
+          CONFIG_TARGET_mediatek=y
+          CONFIG_TARGET_mediatek_filogic=y
+          CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m=y
+          CONFIG_PACKAGE_cloudgate-server=m
+          EOF
+          make defconfig
+          grep -Fx 'CONFIG_PACKAGE_cloudgate-server=m' .config
+      - name: Install host tools
+        working-directory: openwrt
+        run: make tools/install -j2 V=s
+      - name: Compile backend IPK
+        working-directory: openwrt
+        run: make package/cloudgate-server/compile -j2 V=s
+      - name: Verify backend package
+        run: |
+          set -eux
+          find openwrt/bin/packages -type f -name 'cloudgate-server_*.ipk' -size +0c -print | tee backend-ipk.txt
+          test "$(wc -l < backend-ipk.txt)" -ge 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upstream-25.12.7-backend-diagnostic
+          path: |
+            backend-ipk.txt
+            cloudgate-upstream-commit.txt
+            openwrt/.config
+            openwrt/logs/
+          if-no-files-found: ignore
+          retention-days: 14
