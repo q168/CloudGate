@@ -116,25 +116,24 @@ jobs:
         run: |
           set -eu
           mkdir -p reports
-          find openwrt/bin/packages -type f \( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' \) -print | sort | tee reports/ipks.txt
-          test "$(wc -l < reports/ipks.txt)" -eq 2
+          find openwrt/bin/packages -type f \( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' -o -name 'cloudgate-server-*.apk' -o -name 'luci-app-cloudgate-*.apk' \) -size +0c -print | sort | tee reports/packages.txt
+          test "$(grep -Ec '/(cloudgate-server|luci-app-cloudgate)[_-].*\.(ipk|apk)
           cp openwrt/.config reports/build-config.txt
           git -C openwrt rev-parse HEAD > reports/target-commit.txt
           mkdir -p artifacts
-          while IFS= read -r file; do cp "$file" artifacts/; done < reports/ipks.txt
+          while IFS= read -r file; do cp "$file" artifacts/; done < reports/packages.txt
 
       - name: Upload CloudGate IPKs and build record
         uses: actions/upload-artifact@v4
         with:
           name: cloudgate-rax3000m-ipks-${{ github.run_number }}
           path: |
-            artifacts/*.ipk
+            artifacts/*
             reports/
           if-no-files-found: error
           retention-days: 14
 
   official-sdk:
-    name: Build both IPKs using official OpenWrt 25.12.7 SDK
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -164,9 +163,12 @@ jobs:
         run: |
           set -eux
           cd "$SDK_DIR"
-          test -f .config
+          BASE=https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic
+          curl -fL "$BASE/config.buildinfo" -o /tmp/config.buildinfo
+          cp /tmp/config.buildinfo .config
+          make defconfig
           grep -E 'CONFIG_TARGET_mediatek=y|CONFIG_TARGET_mediatek_filogic=y' .config
-          curl -fL https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/feeds.buildinfo -o /tmp/feeds.buildinfo
+          curl -fL "$BASE/feeds.buildinfo" -o /tmp/feeds.buildinfo
           cat /tmp/feeds.buildinfo
           ./scripts/feeds update -a
           while read -r kind name url; do
@@ -204,31 +206,148 @@ jobs:
           grep -Fx 'CONFIG_PACKAGE_cloudgate-server=m' .config
           grep -Fx 'CONFIG_PACKAGE_luci-app-cloudgate=m' .config
 
-      - name: Build both CloudGate IPKs with official SDK
+      - name: Build both CloudGate packages with official SDK
         run: |
           set -eux
           cd "$SDK_DIR"
           make package/cloudgate-server/compile -j2 V=s
           make package/feeds/luci/luci-app-cloudgate/compile -j2 V=s
 
-      - name: Verify and stage both IPKs
+      - name: Verify and stage both packages
         run: |
           set -eux
           mkdir -p artifacts reports
-          find "${{ env.SDK_DIR }}/bin/packages" -type f \( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' \) -size +0c -print | sort | tee reports/ipks.txt
-          test "$(grep -c '/cloudgate-server_.*\.ipk$' reports/ipks.txt)" -eq 1
-          test "$(grep -c '/luci-app-cloudgate_.*\.ipk$' reports/ipks.txt)" -eq 1
-          while IFS= read -r file; do cp "$file" artifacts/; done < reports/ipks.txt
-          sha256sum artifacts/*.ipk | tee reports/sha256sums.txt
+          find "${{ env.SDK_DIR }}/bin/packages" -type f \( -name 'cloudgate-server-*.apk' -o -name 'luci-app-cloudgate-*.apk' \) -size +0c -print | sort | tee reports/packages.txt
+          test "$(grep -c '/cloudgate-server-.*\.apk$' reports/packages.txt)" -eq 1
+          test "$(grep -c '/luci-app-cloudgate-.*\.apk$' reports/packages.txt)" -eq 1
+          while IFS= read -r file; do cp "$file" artifacts/; done < reports/packages.txt
+          sha256sum artifacts/*.apk | tee reports/sha256sums.txt
           cp "${{ env.SDK_DIR }}/.config" reports/sdk-config.txt
           git -C cloudgate rev-parse HEAD > reports/cloudgate-commit.txt
 
-      - name: Upload verified CloudGate IPKs
+      - name: Upload verified CloudGate packages
         uses: actions/upload-artifact@v4
         with:
           name: cloudgate-official-sdk-25.12.7
           path: |
-            artifacts/*.ipk
+            artifacts/*.apk
+            reports/
+          if-no-files-found: error
+          retention-days: 30
+ reports/packages.txt)" -eq 2
+          cp openwrt/.config reports/build-config.txt
+          git -C openwrt rev-parse HEAD > reports/target-commit.txt
+          mkdir -p artifacts
+          while IFS= read -r file; do cp "$file" artifacts/; done < reports/packages.txt
+
+      - name: Upload CloudGate IPKs and build record
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudgate-rax3000m-ipks-${{ github.run_number }}
+          path: |
+            artifacts/*
+            reports/
+          if-no-files-found: error
+          retention-days: 14
+
+  official-sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout CloudGate
+        uses: actions/checkout@v4
+        with:
+          path: cloudgate
+
+      - name: Install SDK extraction tools and package dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential clang flex bison g++ gawk gettext git libncurses-dev libssl-dev python3 python3-dev python3-setuptools rsync swig unzip zlib1g-dev file wget curl ca-certificates zstd
+
+      - name: Download and verify official 25.12.7 Filogic SDK
+        run: |
+          set -eux
+          SDK=openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+          BASE=https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic
+          curl -fL --retry 3 "$BASE/$SDK" -o "$SDK"
+          echo "de190954b4beff475f1b1a4dcd076ad55612a66ab3db4e01abada876ef8348bb  $SDK" | sha256sum -c -
+          tar --zstd -xf "$SDK"
+          SDK_DIR="$(find . -maxdepth 1 -type d -name 'openwrt-sdk-*' -print -quit)"
+          test -n "$SDK_DIR"
+          echo "SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
+
+      - name: Verify SDK target and official feed pins
+        run: |
+          set -eux
+          cd "$SDK_DIR"
+          BASE=https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic
+          curl -fL "$BASE/config.buildinfo" -o /tmp/config.buildinfo
+          cp /tmp/config.buildinfo .config
+          make defconfig
+          grep -E 'CONFIG_TARGET_mediatek=y|CONFIG_TARGET_mediatek_filogic=y' .config
+          curl -fL "$BASE/feeds.buildinfo" -o /tmp/feeds.buildinfo
+          cat /tmp/feeds.buildinfo
+          ./scripts/feeds update -a
+          while read -r kind name url; do
+            case "$kind" in src-git)
+              expected="${url##*^}"
+              actual="$(git -C "feeds/$name" rev-parse HEAD)"
+              test "$actual" = "$expected"
+              ;;
+            esac
+          done < /tmp/feeds.buildinfo
+          ./scripts/feeds install -a
+
+      - name: Overlay CloudGate packages
+        run: |
+          set -eux
+          mkdir -p "${{ env.SDK_DIR }}/package/cloudgate-server"
+          cp -a cloudgate/package/cloudgate-server/. "${{ env.SDK_DIR }}/package/cloudgate-server/"
+          mkdir -p "${{ env.SDK_DIR }}/feeds/luci/applications/luci-app-cloudgate"
+          cp -a cloudgate/package/luci-app-cloudgate/. "${{ env.SDK_DIR }}/feeds/luci/applications/luci-app-cloudgate/"
+          printf '\n# call BuildPackage - OpenWrt buildroot signature\n' >> "${{ env.SDK_DIR }}/feeds/luci/applications/luci-app-cloudgate/Makefile"
+          cd "${{ env.SDK_DIR }}"
+          ./scripts/feeds update -i luci
+          ./scripts/feeds install -p luci luci-app-cloudgate
+          test -f package/feeds/luci/luci-app-cloudgate/Makefile
+
+      - name: Configure CloudGate packages
+        run: |
+          set -eux
+          cd "$SDK_DIR"
+          cat >> .config <<'EOF'
+          CONFIG_PACKAGE_cloudgate-server=m
+          CONFIG_PACKAGE_luci-app-cloudgate=m
+          EOF
+          make defconfig
+          grep -Fx 'CONFIG_PACKAGE_cloudgate-server=m' .config
+          grep -Fx 'CONFIG_PACKAGE_luci-app-cloudgate=m' .config
+
+      - name: Build both CloudGate packages with official SDK
+        run: |
+          set -eux
+          cd "$SDK_DIR"
+          make package/cloudgate-server/compile -j2 V=s
+          make package/feeds/luci/luci-app-cloudgate/compile -j2 V=s
+
+      - name: Verify and stage both packages
+        run: |
+          set -eux
+          mkdir -p artifacts reports
+          find "${{ env.SDK_DIR }}/bin/packages" -type f \( -name 'cloudgate-server-*.apk' -o -name 'luci-app-cloudgate-*.apk' \) -size +0c -print | sort | tee reports/packages.txt
+          test "$(grep -c '/cloudgate-server-.*\.apk$' reports/packages.txt)" -eq 1
+          test "$(grep -c '/luci-app-cloudgate-.*\.apk$' reports/packages.txt)" -eq 1
+          while IFS= read -r file; do cp "$file" artifacts/; done < reports/packages.txt
+          sha256sum artifacts/*.apk | tee reports/sha256sums.txt
+          cp "${{ env.SDK_DIR }}/.config" reports/sdk-config.txt
+          git -C cloudgate rev-parse HEAD > reports/cloudgate-commit.txt
+
+      - name: Upload verified CloudGate packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudgate-official-sdk-25.12.7
+          path: |
+            artifacts/*.apk
             reports/
           if-no-files-found: error
           retention-days: 30
