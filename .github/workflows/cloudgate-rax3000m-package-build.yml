@@ -116,8 +116,8 @@ jobs:
         run: |
           set -eu
           mkdir -p reports artifacts
-          find openwrt/bin/packages -type f \\( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' -o -name 'cloudgate-server-*.apk' -o -name 'luci-app-cloudgate-*.apk' \\) -size +0c -print | sort | tee reports/packages.txt
-          test "$(grep -Ec '/(cloudgate-server|luci-app-cloudgate)[_-].*\\.(ipk|apk)$' reports/packages.txt)" -eq 2
+          find openwrt/bin/packages -type f \( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' -o -name 'cloudgate-server-*.apk' -o -name 'luci-app-cloudgate-*.apk' \) -size +0c -print | sort | tee reports/packages.txt
+          test "$(grep -Ec '/(cloudgate-server|luci-app-cloudgate)[_-].*\.(ipk|apk)$' reports/packages.txt)" -eq 2
           while IFS= read -r file; do cp "$file" artifacts/; done < reports/packages.txt
           sha256sum artifacts/* | tee reports/sha256sums.txt
           cp openwrt/.config reports/build-config.txt
