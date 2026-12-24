@@ -46,6 +46,8 @@ jobs:
         working-directory: ${{ env.SDK_DIR }}
         run: |
           set -eux
+          cd "$SDK_DIR"
+          test -f .config
           grep -E 'CONFIG_TARGET_mediatek=y|CONFIG_TARGET_mediatek_filogic=y' .config
           curl -fL https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/feeds.buildinfo -o /tmp/feeds.buildinfo
           cat /tmp/feeds.buildinfo
@@ -74,9 +76,9 @@ jobs:
           test -f package/feeds/luci/luci-app-cloudgate/Makefile
 
       - name: Configure CloudGate packages
-        working-directory: ${{ env.SDK_DIR }}
         run: |
           set -eux
+          cd "$SDK_DIR"
           cat >> .config <<'EOF'
           CONFIG_PACKAGE_cloudgate-server=m
           CONFIG_PACKAGE_luci-app-cloudgate=m
@@ -86,9 +88,9 @@ jobs:
           grep -Fx 'CONFIG_PACKAGE_luci-app-cloudgate=m' .config
 
       - name: Build both CloudGate IPKs with official SDK
-        working-directory: ${{ env.SDK_DIR }}
         run: |
           set -eux
+          cd "$SDK_DIR"
           make package/cloudgate-server/compile -j2 V=s
           make package/feeds/luci/luci-app-cloudgate/compile -j2 V=s
 
