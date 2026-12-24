@@ -101,6 +101,10 @@ jobs:
         working-directory: openwrt
         run: make tools/install -j2 V=s
 
+      - name: Install target toolchain
+        working-directory: openwrt
+        run: make toolchain/install -j2 V=s
+
       - name: Build CloudGate backend IPK
         working-directory: openwrt
         run: make package/cloudgate-server/compile -j2 V=s
