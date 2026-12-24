@@ -60,6 +60,9 @@ jobs:
       - name: Install host tools
         working-directory: openwrt
         run: make tools/install -j2 V=s
+      - name: Install target toolchain
+        working-directory: openwrt
+        run: make toolchain/install -j2 V=s
       - name: Compile backend IPK
         working-directory: openwrt
         run: make package/cloudgate-server/compile -j2 V=s
