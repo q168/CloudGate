@@ -39,7 +39,8 @@ endef
 # from PKG_BUILD_DIR where go.mod is present.
 MAKE_PATH:=.
 MAKE_VARS += $(GO_PKG_VARS) \\
-	GO_PKG_BUILD_BIN_DIR="$(GO_PKG_BUILD_BIN_DIR)"
+	GO_PKG_BUILD_BIN_DIR="$(GO_PKG_BUILD_BIN_DIR)" \\
+	GO_EXTLD_FLAGS="$(patsubst -z%,-Wl$(comma)-z$(comma)%,$(TARGET_LDFLAGS))"
 
 # Reset golang-package.mk's default compile hook; the local Makefile runs from
 # the module root and still receives the target Go/cgo/linker environment.
