@@ -39,7 +39,6 @@ endef
 # from PKG_BUILD_DIR where go.mod is present.
 MAKE_PATH:=.
 MAKE_VARS += $(GO_PKG_VARS) \\
-	GO_PKG_INSTALL_ARGS="$(GO_PKG_INSTALL_ARGS)" \\
 	GO_PKG_BUILD_BIN_DIR="$(GO_PKG_BUILD_BIN_DIR)"
 
 # Reset golang-package.mk's default compile hook; the local Makefile runs from
