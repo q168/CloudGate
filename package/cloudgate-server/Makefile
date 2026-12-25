@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cloudgate-server
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=24
+PKG_RELEASE:=25
 PKG_LICENSE:=Apache-2.0 BSD-3-Clause MIT
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 PKG_BUILD_DEPENDS:=golang/host
@@ -34,17 +34,17 @@ define Build/Prepare
 	$(CP) ./src/. $(PKG_BUILD_DIR)/
 endef
 
-# The OpenWrt golang-package helper copies sources into GOPATH/src/<GO_PKG>
-# and invokes "go list" from the GOPATH root. That works for GOPATH-mode
-# packages, but this project has a go.mod at PKG_BUILD_DIR; modern Go module
-# mode cannot resolve that module from the GOPATH root. Build from the actual
-# module root instead, retaining OpenWrt's target compiler, cgo flags, cache,
-# external-linker flags, and ARM64 install suffix.
-define Build/Compile
-	mkdir -p $(GO_PKG_BUILD_BIN_DIR)
-	$(GO_PKG_VARS) go build $(GO_PKG_INSTALL_ARGS) -o $(GO_PKG_BUILD_BIN_DIR)/cloudgate-server .
-	$(GO_PKG_VARS) go build $(GO_PKG_INSTALL_ARGS) -o $(GO_PKG_BUILD_BIN_DIR)/cloudgate-admin ./cmd/cloudgate-admin
-endef
+# Build through the package-local Makefile. OpenWrt's Go helper expects a
+# GOPATH-style build tree; CloudGate is a Go module, so the build must run
+# from PKG_BUILD_DIR where go.mod is present.
+MAKE_PATH:=.
+MAKE_VARS += $(GO_PKG_VARS) \\
+	GO_PKG_INSTALL_ARGS="$(GO_PKG_INSTALL_ARGS)" \\
+	GO_PKG_BUILD_BIN_DIR="$(GO_PKG_BUILD_BIN_DIR)"
+
+# Reset golang-package.mk's default compile hook; the local Makefile runs from
+# the module root and still receives the target Go/cgo/linker environment.
+Build/Compile=$(call Build/Compile/Default)
 
 define Package/cloudgate-server/install
 	$(INSTALL_DIR) $(1)/usr/bin
