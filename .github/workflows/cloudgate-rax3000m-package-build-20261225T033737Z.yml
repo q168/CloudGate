@@ -1,0 +1,135 @@
+name: CloudGate RAX3000M package build verification 20261225T033737Z
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "package/**"
+      - ".github/workflows/cloudgate-rax3000m-package-build-20261225T033737Z.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudgate-rax3000m-packages-20261225T033737Z-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build CloudGate packages on pinned RAX3000M tree
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout CloudGate
+        uses: actions/checkout@v4
+
+      - name: Checkout exact RAX3000M firmware branch
+        uses: actions/checkout@v4
+        with:
+          repository: q168/openwrt-rax3000m
+          ref: rax3000m-25.12.7-fix
+          path: openwrt
+          fetch-depth: 1
+
+      - name: Verify target source identity
+        working-directory: openwrt
+        run: |
+          set -eu
+          test "$(git remote get-url origin)" = "https://github.com/q168/openwrt-rax3000m"
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/rax3000m-25.12.7-fix | cut -f1)"
+          printf 'Target commit: '
+          git rev-parse HEAD
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang flex bison g++ gawk gcc-multilib \
+            gettext git libncurses-dev libssl-dev python3 python3-dev \
+            python3-setuptools rsync swig unzip zlib1g-dev file wget \
+            curl ccache libelf-dev xsltproc
+          sudo apt-get clean
+
+      - name: Update pinned-tree feeds
+        working-directory: openwrt
+        run: ./scripts/feeds update -a
+
+      - name: Install pinned-tree feeds
+        working-directory: openwrt
+        run: ./scripts/feeds install -a
+
+      - name: Overlay CloudGate packages
+        run: |
+          set -eu
+          mkdir -p openwrt/package/cloudgate-server
+          cp -a package/cloudgate-server/. openwrt/package/cloudgate-server/
+          mkdir -p openwrt/feeds/luci/applications/luci-app-cloudgate
+          cp -a package/luci-app-cloudgate/. openwrt/feeds/luci/applications/luci-app-cloudgate/
+          printf '\n# call BuildPackage - OpenWrt buildroot signature\n' >> openwrt/feeds/luci/applications/luci-app-cloudgate/Makefile
+          test -s openwrt/package/cloudgate-server/Makefile
+          test -s openwrt/feeds/luci/applications/luci-app-cloudgate/Makefile
+          grep -F 'call BuildPackage' openwrt/feeds/luci/applications/luci-app-cloudgate/Makefile
+
+      - name: Reindex pinned LuCI feed and install CloudGate
+        working-directory: openwrt
+        run: |
+          set -eu
+          ./scripts/feeds update -i luci
+          ./scripts/feeds install -p luci luci-app-cloudgate
+          test -L package/feeds/luci/luci-app-cloudgate
+          test -f package/feeds/luci/luci-app-cloudgate/Makefile
+
+      - name: Configure package-only target build
+        working-directory: openwrt
+        run: |
+          set -eu
+          cat >> .config <<'EOF'
+          CONFIG_TARGET_mediatek=y
+          CONFIG_TARGET_mediatek_filogic=y
+          CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m=y
+          CONFIG_PACKAGE_cloudgate-server=m
+          CONFIG_PACKAGE_luci-app-cloudgate=m
+          EOF
+          make defconfig
+          grep -Fx 'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m=y' .config
+          grep -Fx 'CONFIG_PACKAGE_cloudgate-server=m' .config
+          grep -Fx 'CONFIG_PACKAGE_luci-app-cloudgate=m' .config
+
+      - name: Install pinned-tree host tools
+        working-directory: openwrt
+        run: make tools/install -j2 V=s
+
+      - name: Install target toolchain
+        working-directory: openwrt
+        run: make toolchain/install -j2 V=s
+
+      - name: Build CloudGate backend
+        working-directory: openwrt
+        run: make package/cloudgate-server/compile -j2 V=s
+
+      - name: Build CloudGate LuCI package
+        working-directory: openwrt
+        run: make package/feeds/luci/luci-app-cloudgate/compile -j2 V=s
+
+      - name: Verify and stage both package files
+        run: |
+          set -eu
+          mkdir -p reports artifacts
+          find openwrt/bin/packages -type f \( -name 'cloudgate-server_*.ipk' -o -name 'luci-app-cloudgate_*.ipk' -o -name 'cloudgate-server-*.apk' -o -name 'luci-app-cloudgate-*.apk' \) -size +0c -print | sort | tee reports/packages.txt
+          test "$(grep -Ec '/(cloudgate-server|luci-app-cloudgate)[_-].*\.(ipk|apk)$' reports/packages.txt)" -eq 2
+          while IFS= read -r file; do cp "$file" artifacts/; done < reports/packages.txt
+          sha256sum artifacts/* | tee reports/sha256sums.txt
+          cp openwrt/.config reports/build-config.txt
+          git -C openwrt rev-parse HEAD > reports/target-commit.txt
+          git rev-parse HEAD > reports/cloudgate-commit.txt
+
+      - name: Upload CloudGate packages and build record
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudgate-rax3000m-packages-20261225T033737Z-${{ github.run_number }}
+          path: |
+            artifacts/*
+            reports/
+          if-no-files-found: error
+          retention-days: 14
